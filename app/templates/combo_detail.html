@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}{{ c.combo }} · 组合详情{% endblock %}
+{% block extra_css %}
+<style>
+.kpi .v.big{font-size:24px}
+.hold-card{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fbfcfe}
+.hold-card h4{margin:0;font-size:14.5px}
+.ind-chip{display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;margin:2px 6px 2px 0;background:#eef2f7;color:#334155}
+.mtable td,.mtable th{padding:4px 8px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.pos{color:var(--red);font-weight:600}
+.neg{color:var(--green);font-weight:600}
+.sec-row td{padding:4px 8px;border-bottom:1px solid var(--line)}
+.ov{font-weight:700}
+.ov.pos{color:var(--red)}
+.ov.neg{color:var(--green)}
+.backlink{display:inline-block;margin-bottom:10px}
+</style>
+{% endblock %}
+{% block content %}
+<a href="/combos" class="backlink">← 返回组合列表</a>
+<h1>{{ c.combo }} <span class="sub">{{ c.plan }} · 持仓 {{ c.n_hold }} 条</span></h1>
+
+<div class="card">
+  <div class="grid g4">
+    <div class="kpi"><div class="v big">{{ c.eq_total }}%</div><div class="l">穿透权益仓位</div></div>
+    <div class="kpi"><div class="v">{{ c.eq_a }}%</div><div class="l">A股权益</div></div>
+    <div class="kpi"><div class="v">{{ c.eq_hk }}%</div><div class="l">港股敞口</div></div>
+    <div class="kpi"><div class="v">{{ c.sec_pct.get('TMT', 0) }}%</div><div class="l">TMT 占比（A股权益口径）</div></div>
+  </div>
+</div>
+
+{% if c.eq_a > 0 %}
+<div class="card">
+  <h2>板块分布 vs 中证800 <span class="sub">A股权益口径归一化，差值为超配+/低配− pp</span></h2>
+  <table>
+    <thead><tr><th>板块</th><th class="num">组合</th><th class="num">中证800</th><th class="num">超低配</th></tr></thead>
+    <tbody>
+    {% set keys = ['TMT','制造','周期','金融地产','消费','医药','公用事业','综合'] %}
+    {% for s in keys %}
+    {% set p = c.sec_pct.get(s, 0) %}
+    {% set d = c.vs800.get(s, 0) %}
+    <tr class="sec-row">
+      <td>{{ s }}</td>
+      <td class="num">{{ p|round(1) }}</td>
+      <td class="num muted">{{ bench.get(s, 0)|round(1) }}</td>
+      <td class="num">{% if d > 0.05 %}<span class="ov pos">+{{ d }}</span>{% elif d < -0.05 %}<span class="ov neg">{{ d }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% if c.eq_hk > 0.05 %}
+    <tr class="sec-row"><td>港股（未细分）</td><td class="num">{{ ((c.eq_hk / c.eq_a) * 100)|round(1) }}</td><td class="num muted">—</td><td class="num muted">不计入对比</td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+</div>
+
+{% set holds = c.holdings %}
+{% set pens = holds|selectattr('kind', 'equalto', '养老金产品')|list %}
+{% set etfs = holds|selectattr('kind', 'equalto', '股票ETF')|list %}
+{% set funds = holds|selectattr('kind', 'equalto', '公募基金(主动)')|list %}
+{% set stocks = holds|selectattr('kind', 'equalto', '直投股票')|list %}
+
+{% if pens %}
+<div class="card">
+  <h2>养老金产品持仓 <span class="sub">{{ pens|length }} 只 · 点击名称进入产品画像 · 收益为 iFinD 复权净值口径 · 排名/超额以同类型产品为比较域</span></h2>
+  <div class="table-wrap">
+  <table class="mtable">
+    <thead><tr><th>产品</th><th class="num">权重</th><th>类型</th>
+      <th class="num">权益仓位（季报/回归）</th>
+      <th class="num">今年以来</th><th class="num">近1年</th><th class="num">近3年年化</th>
+      <th>行业暴露（回归，占净值%）</th></tr></thead>
+    <tbody>
+    {% for h in pens %}
+    <tr>
+      <td><a href="/product/{{ h.lib }}">{{ h.name }}</a><br>
+          <span class="sub mono" style="font-size:11px">{{ h.lib }}{% if h.reg %} / {{ h.reg }}{% endif %}</span></td>
+      <td class="num"><b>{{ h.w }}%</b></td>
+      <td class="muted">{{ h.ptype }}</td>
+      <td class="num">{{ h.eq_rep if h.eq_rep is not none else '—' }} / {{ h.eq_reg if h.eq_reg is not none else '—' }}%</td>
+      <td class="num">{{ fmt_ret(h.ytd.ret) }}</td>
+      <td class="num">{{ fmt_ret(h.y1.ret) }}{% if h.y1.rank %}<br><span class="sub" style="font-size:11px">同类{{ h.y1.rank[0] }}/{{ h.y1.rank[1] }}{% if h.y1.ex is not none %} · 超额{{ '%+.1f'|format(h.y1.ex) }}pp{% endif %}</span>{% endif %}</td>
+      <td class="num">{{ fmt_ret(h.y3.ann) }}{% if h.y3.rank %}<br><span class="sub" style="font-size:11px">同类{{ h.y3.rank[0] }}/{{ h.y3.rank[1] }}{% if h.y3.ex is not none %} · 超额{{ '%+.1f'|format(h.y3.ex) }}pp{% endif %}</span>{% endif %}</td>
+      <td>{% for i in h.inds %}<span class="ind-chip">{{ i[0] }} {{ i[1] }}</span>{% endfor %}{% if not h.inds %}<span class="muted">—</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+{% if etfs %}
+<div class="card">
+  <h2>股票 ETF 持仓 <span class="sub">{{ etfs|length }} 只 · 宽基按跟踪指数成分行业穿透、主题按板块映射</span></h2>
+  {% for h in etfs %}
+  <div class="hold-card">
+    <h4>{{ h.name }} <span class="sub mono">{{ h.code }}</span> <b style="float:right">{{ h.w }}%</b></h4>
+    <div>{% for s in h.secs %}<span class="ind-chip">{{ s.s }} {{ s.v }}%</span>{% endfor %}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if funds %}
+<div class="card">
+  <h2>公募主动基金持仓 <span class="sub">{{ funds|length }} 只 · 股票仓位与行业来自 2026 半年报全量持仓</span></h2>
+  {% for h in funds %}
+  <div class="hold-card">
+    <h4>{{ h.name }} <span class="sub mono">{{ h.code }}</span> <b style="float:right">{{ h.w }}%</b></h4>
+    <div class="sub" style="margin:4px 0">半年报股票仓位 {{ h.stock_pct }}%{% if h.hk_pct and h.hk_pct > 0 %}（含港股 {{ h.hk_pct }}%）{% endif %}</div>
+    <div>{% if h.secs %}{% for s in h.secs %}<span class="ind-chip">{{ s.s }} {{ s.v }}%</span>{% endfor %}{% else %}<span class="muted">持仓未获取</span>{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if stocks %}
+<div class="card">
+  <h2>直投股票持仓 <span class="sub">{{ stocks|length }} 只 · 申万一级行业</span></h2>
+  <table class="mtable">
+    <thead><tr><th>股票</th><th class="num">权重</th><th>行业</th><th>板块</th></tr></thead>
+    <tbody>
+    {% for h in stocks %}
+    <tr><td>{{ h.name }} <span class="sub mono">{{ h.code }}</span></td>
+        <td class="num">{{ h.w }}%</td><td>{{ h.ind }}</td><td class="muted">{{ h.sec }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% endif %}
+
+<div class="card">
+  <h2>大类构成与固收持仓 <span class="sub">占组合净值 %</span></h2>
+  <div style="margin-bottom:10px">
+    {% for k, v in c.brk.items() %}<span class="ind-chip">{{ k }} {{ v }}%</span>{% endfor %}
+  </div>
+  {% set others = c.holdings|rejectattr('kind', 'in', ['养老金产品','股票ETF','公募基金(主动)','直投股票'])|list %}
+  {% if others %}
+  <table class="mtable">
+    <thead><tr><th>品种</th><th>类别</th><th class="num">权重</th></tr></thead>
+    <tbody>
+    {% for h in others %}
+    {% if h.w > 0.05 %}
+    <tr><td>{{ h.name[:34] }}</td><td class="muted">{{ h.kind }}</td><td class="num">{{ h.w }}%</td></tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if c.unallocated_eq > 0.5 %}
+  <p class="sub" style="font-size:12px;margin-top:8px">注：约 {{ c.unallocated_eq }}% 权益敞口行业未穿透（未收录或无行业数据产品）。</p>
+  {% endif %}
+</div>
+{% endblock %}

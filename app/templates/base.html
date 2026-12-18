@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}养老金产品画像{% endblock %} · {{ period }}</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--primary:#1a5fb4;--primary-d:#0f3d78;--text:#1f2937;--muted:#6b7280;--line:#e5e7eb;--green:#059669;--red:#dc2626;--amber:#d97706}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+.nav{background:var(--primary);color:#fff;padding:0 24px;display:flex;align-items:center;gap:28px;height:52px;position:sticky;top:0;z-index:10}
+.nav .brand{font-size:17px;font-weight:600;color:#fff}
+.nav a{color:rgba(255,255,255,.85);font-size:14px;padding:4px 2px;border-bottom:2px solid transparent}
+.nav a:hover,.nav a.active{color:#fff;text-decoration:none;border-bottom-color:#fff}
+.nav .meta{margin-left:auto;font-size:12px;color:rgba(255,255,255,.6)}
+.wrap{max-width:1280px;margin:20px auto;padding:0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin-bottom:14px;color:var(--primary-d);display:flex;align-items:center;gap:8px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g5{grid-template-columns:repeat(5,1fr)}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi .v{font-size:22px;font-weight:700;color:var(--primary-d)}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+table{width:100%;border-collapse:collapse}
+.table-wrap{overflow-x:auto;margin:0 -10px}
+.table-wrap table{min-width:1100px;width:auto;margin:0 10px}
+th{font-size:12px;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap;font-weight:500}
+td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:hover td{background:#f8fafc}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px}
+.tag-blue{background:#dbeafe;color:#1d4ed8}
+.tag-green{background:#d1fae5;color:#047857}
+.tag-amber{background:#fef3c7;color:#b45309}
+.tag-gray{background:#f3f4f6;color:#6b7280}
+.tag-red{background:#fee2e2;color:#b91c1c}
+.pos{color:var(--red)}
+.neg{color:var(--green)}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.filters input,.filters select,.filters button{padding:7px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff}
+.filters button{background:var(--primary);color:#fff;border:none;cursor:pointer}
+.filters button:hover{background:var(--primary-d)}
+.bar-wrap{background:#eef2f7;border-radius:6px;overflow:hidden;display:inline-flex;vertical-align:middle;width:110px;height:14px}
+.bar{display:block;height:14px;background:var(--primary)}
+.bar.eq{background:var(--green)}
+.bar.oth{background:#94a3b8}
+/* 观点卡片 */
+.view-card{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+.view-card .head{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.view-card .sum{color:var(--text);line-height:1.7}
+.view-card details{margin-top:8px}
+.view-card summary{cursor:pointer;color:var(--primary);font-size:12px}
+.view-card .raw{color:var(--muted);font-size:12px;line-height:1.8;margin-top:8px;white-space:pre-wrap}
+h1{font-size:20px;margin:6px 0 16px}
+.sub{color:var(--muted);font-size:13px}
+.muted{color:var(--muted)}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.mono{font-family:ui-monospace,Menlo,monospace}
+/* 模块导语：本模块能回答什么问题 */
+.intro{background:#f0f7ff;border-left:3px solid var(--primary);border-radius:0 8px 8px 0;padding:10px 14px;margin:-4px 0 14px;font-size:13px;color:#334155;line-height:1.8}
+.intro b{color:var(--primary-d)}
+/* 衍生值（外部API计算）深蓝色标识 */
+.dv{color:#0b4fa8;font-weight:600}
+.dv::after{content:"*";color:#94a3b8;font-weight:400}
+.tag-dv{background:#dbeafe;color:#0b4fa8}
+/* 观点要点列表 */
+.view-points{list-style:none;padding-left:0}
+.view-points li{padding:6px 0 6px 22px;position:relative;line-height:1.7;border-bottom:1px dashed #eef2f7}
+.view-points li:last-child{border-bottom:none}
+.view-points li::before{content:"";position:absolute;left:4px;top:14px;width:8px;height:8px;border-radius:2px;background:var(--primary);opacity:.5}
+@media(max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g3,.g2{grid-template-columns:1fr}.g5{grid-template-columns:repeat(3,1fr)}}
+/* 交互图表 */
+.ichart{position:relative}
+svg.chart{width:100%;height:auto;display:block}
+.ichair{position:absolute;top:0;width:1px;background:#94a3b8;display:none;pointer-events:none}
+.itip{position:absolute;z-index:30;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.8;box-shadow:0 4px 16px rgba(0,0,0,.12);pointer-events:none;display:none;max-height:300px;overflow:hidden;white-space:nowrap}
+.itip .d{font-weight:700;color:var(--primary-d);margin-bottom:2px}
+.itip .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.itip b{font-variant-numeric:tabular-nums}
+.ichart svg{touch-action:pan-y}
+/* 移动端适配 */
+@media(max-width:900px){.nav{gap:14px;padding:0 14px}.nav .meta{display:none}}
+@media(max-width:640px){
+  .wrap{padding:0 12px;margin:14px auto}
+  h1{font-size:18px}
+  .card{padding:14px 12px;overflow-x:auto}
+  .nav{flex-wrap:wrap;height:auto;padding:8px 12px;row-gap:2px}
+  .nav .brand{width:100%;font-size:15px;margin-bottom:2px}
+  .nav a{font-size:13px;padding:3px 6px 3px 0}
+  .kpi .v{font-size:19px}
+  .g5{grid-template-columns:repeat(2,1fr)}
+  /* 图表窄屏：横向滚动保持文字可读 */
+  .ichart{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .ichart svg.chart{width:640px;min-width:640px}
+  .tsv{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tsv svg.chart{width:640px;min-width:640px}
+  .card::-webkit-scrollbar{height:4px}
+}
+</style>
+{% block extra_css %}{% endblock %}
+</head>
+<body>
+<nav class="nav">
+  <span class="brand">养老金产品画像体系</span>
+  <a href="/" class="{% block nav_home %}{% endblock %}">市场全景</a>
+  <a href="/managers" class="{% block nav_mgr %}{% endblock %}">投管人</a>
+  <a href="/products" class="{% block nav_prod %}{% endblock %}">产品库</a>
+  <a href="/compare" class="{% block nav_cmp %}{% endblock %}">分析工具</a>
+  <a href="/views" class="{% block nav_views %}{% endblock %}">观点汇总</a>
+  <a href="/monitor" class="{% block nav_mon %}{% endblock %}">数据质量</a>
+  <span class="meta">净值类数据每月月初更新 · 季报信息来源于{{ period }}</span>
+</nav>
+<div class="wrap">
+{% block content %}{% endblock %}
+<p class="muted" style="text-align:center;margin:24px 0 8px;font-size:12px">
+数据来源：各投管人企业年金养老金产品三季度报告（{{ period or "2026Q3" }}）· 区间收益截至 2026-12-07 · 仅供研究参考
+</p>
+</div>
+<script>
+(function(){
+var BASE_COLORS=["#2563eb","#16a34a","#d97706","#dc2626","#7c3aed","#0891b2","#db2777","#65a30d","#ea580c","#64748b"];
+function pal(i){ if(i<BASE_COLORS.length) return BASE_COLORS[i];
+  var h=(i*137.5)%360; return 'hsl('+h.toFixed(0)+',62%,45%)'; } /* 与服务端 HLS(0.45,0.62) 一致 */
+document.querySelectorAll('.ichart').forEach(function(el){
+  var data; try{ data=JSON.parse(el.getAttribute('data-chart')); }catch(e){ return; }
+  var svg=el.querySelector('svg'); if(!svg||!data.dates||!data.dates.length) return;
+  var W=(svg.viewBox&&svg.viewBox.baseVal.width)||860;
+  var padL=40, n=data.dates.length;
+  var hair=document.createElement('div'); hair.className='ichair';
+  var tip=document.createElement('div'); tip.className='itip';
+  el.appendChild(hair); el.appendChild(tip);
+  function content(i){
+    var rows=[];
+    if(data.kind==='stacked'){
+      var tot=0; data.series.forEach(function(s){ tot+=(s[1][i]||0); });
+      var arr=data.series.map(function(s,si){ var v=s[1][i]||0;
+        return [si,s[0],(data.normalize&&tot>0)?v/tot*100:v]; });
+      arr.sort(function(a,b){ return b[2]-a[2]; });
+      var many=data.series.length>10;
+      arr.forEach(function(r){ if(many&&r[2]<0.1) return;
+        rows.push('<span class="sw" style="background:'+pal(r[0])+'"></span>'+r[1]+' <b>'+r[2].toFixed(1)+'%</b>'); });
+    }else{
+      data.series.forEach(function(s,si){ var v=s[1][i];
+        rows.push('<span class="sw" style="background:'+pal(si)+'"></span>'+s[0]+' <b>'+(v==null?'—':(+v).toFixed(1))+'</b>'); });
+    }
+    return '<div class="d">'+data.dates[i]+'</div>'+rows.join('<br>');
+  }
+  el.addEventListener('pointermove',function(ev){
+    var r=svg.getBoundingClientRect(); if(r.width<=0) return;
+    var fx=(ev.clientX-r.left)/r.width; if(fx<0||fx>1) return;
+    var i,xv;
+    if(data.kind==='stacked'){
+      var nb=n, slot=W/nb;
+      i=Math.round((fx*W-padL-slot*0.35)/((W-padL)/nb));
+      i=Math.max(0,Math.min(nb-1,i));
+      xv=(padL+(W-padL)*i/nb+slot*0.35)/W;
+    }else{
+      i=Math.round((fx*W-padL)/Math.max(W-padL-4,1)*(n-1));
+      i=Math.max(0,Math.min(n-1,i));
+      xv=(padL+(W-padL-4)*i/Math.max(n-1,1))/W;
+    }
+    var er=el.getBoundingClientRect();
+    var sl=el.scrollLeft||0;
+    tip.innerHTML=content(i); tip.style.display='block';
+    hair.style.display='block';
+    hair.style.left=(xv*r.width+(r.left-er.left)+sl)+'px';
+    hair.style.height=r.height+'px';
+    var tx=ev.clientX-er.left+14+sl;
+    if(ev.clientX-er.left+190>er.width) tx=ev.clientX-er.left-200+sl;
+    tip.style.left=Math.max(0,tx)+'px';
+    tip.style.top=Math.max(0,ev.clientY-er.top-10)+'px';
+  });
+  function hide(){ tip.style.display='none'; hair.style.display='none'; }
+  el.addEventListener('pointerleave',hide);
+  el.addEventListener('pointercancel',hide);
+});
+})();
+</script>
+</body>
+</html>

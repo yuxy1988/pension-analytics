@@ -1,0 +1,436 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<p class="sub"><a href="/">产品总览</a> / <a href="/manager/{{ p.manager_company|urlencode }}">{{ p.manager_company }}</a> / {{ p.name }}</p>
+<h1>{{ p.name }} <span class="mono sub">{{ p.product_code }}{% if p.reg_code %} / 登记码 {{ p.reg_code }}{% endif %}</span></h1>
+
+{% if p.is_liquidated %}
+<div class="card" style="border-left:4px solid var(--amber)">
+  <h2>产品状态</h2>
+  <p>该产品已<b>终止清算</b>：全部资产科目为空（底层资产到期兑付），本期报告无持仓与配置数据。</p>
+</div>
+{% endif %}
+
+<!-- ========== 一、基本信息与总体评价 ========== -->
+<div class="card">
+  <h2>一、基本信息</h2>
+  <div class="grid g3">
+    <div class="kpi"><div class="v" style="font-size:16px">{{ p.manager_company }}</div><div class="l">投管人</div></div>
+    <div class="kpi"><div class="v" style="font-size:16px">{{ p.product_type or '—' }}</div><div class="l">产品类型</div></div>
+    <div class="kpi"><div class="v" style="font-size:16px">{{ p.fund_manager or '—' }}</div><div class="l">投资经理（Wind 现任）</div></div>
+    <div class="kpi"><div class="v" style="font-size:16px">
+      {% if p.pool_label == '优选池' %}<span class="tag tag-green" style="font-size:15px">优选池</span>
+      {% elif p.pool_label == '限投池' %}<span class="tag tag-amber" style="font-size:15px">限投池</span>
+      {% elif p.pool_label == '禁投池' %}<span class="tag tag-red" style="font-size:15px">禁投池</span>
+      {% elif p.pool_label %}<span class="tag tag-gray" style="font-size:15px">常规池</span>
+      {% else %}—{% endif %}
+    </div><div class="l">产品池（招行评级名单 20260630）</div></div>
+    <div class="kpi"><div class="v">{{ (((p.nav or {}).net_value_end or 0)/10000)|num(0) }}万</div><div class="l">期末净资产（{{ period }}）</div></div>
+    {% set yr = (p.metrics or {}).ytd %}
+    {% set rk = (p.ranks or {}).ytd %}
+    <div class="kpi"><div class="v {{ 'pos' if yr and yr.ret_pct and yr.ret_pct > 0 else 'neg' if yr and yr.ret_pct is not none else '' }}">{{ yr.ret_pct|pct if yr else '—' }}{% if rk %}<br><span class="sub" style="font-size:11px;font-weight:400">同类 {{ rk[0] }}/{{ rk[1] }}</span>{% endif %}</div><div class="l">今年以来收益（iFinD 净值）</div></div>
+    {% if p.sector_pref %}
+    <div class="kpi"><div class="v"><span class="tag tag-blue" style="font-size:15px">偏好 {{ p.sector_pref.sector }}</span></div><div class="l">板块偏好（衍生）· 近 2 年该板块回归占比 ≥40% 的周占 {{ p.sector_pref.hit_pct }}%（均值 {{ p.sector_pref.avg_share }}%）</div></div>
+    {% endif %}
+  </div>
+  <p class="sub" style="margin-top:12px">
+    成立日期：{{ p.inception_date or '—' }} · 托管人：{{ p.custodian or '—' }} · 注册登记机构：{{ p.registrar or '—' }}{% if p.reg_code %} · 代码说明：{{ p.product_code }} 为季报披露口径，{{ p.reg_code }} 为登记/托管系统口径{% endif %}
+  </p>
+</div>
+
+{% if prod_review %}
+<div class="card">
+  <h2>总体评价 <span class="sub">自动生成：基于净值回归、同类排名、当期持仓与季报观点，仅供参考</span></h2>
+  <p style="margin:6px 0 0;line-height:1.9;font-size:14px;white-space:pre-line">{{ prod_review }}</p>
+</div>
+{% endif %}
+
+<!-- ========== 二、净值走势对比（区间切换） ========== -->
+{% if nav_cmp_json %}
+<div class="card">
+  <h2>二、净值走势对比 <span class="sub">iFinD 复权净值（分红再投资），区间起点=100 · 全市场 / 同投管人平均为每日收益的简单平均累计 · 鼠标悬停查看每日数值</span></h2>
+  <div style="margin-bottom:8px">
+    <select id="nvsel"></select>
+  </div>
+  <div id="nvchart" style="position:relative"></div>
+  <div id="nvlegend" style="margin:4px 0 2px;font-size:12px;display:flex;flex-wrap:wrap;gap:4px 16px;color:#444"></div>
+</div>
+{% endif %}
+
+<!-- ========== 三、业绩与同类排名 ========== -->
+{% if p.metrics %}
+{% set PM = p.metrics %}
+{% set wins = [('m6', '近半年'), ('y1', '近1年'), ('y2', '近2年'), ('y3', '近3年')] %}
+<div class="card">
+  <h2>三、业绩与同类排名 <span class="sub">按 iFinD 复权净值（分红再投资）逐日计算 · 超额 = 年化收益 − 同类型（{{ p.product_type }}）平均 · 每格右上角为同类排名（名次 / 总数，按指标优劣排序）· 夏普无风险利率 1.5%</span></h2>
+  <table>
+    <tr><th>类别</th><th>指标</th>{% for _, lb in wins %}<th class="num">{{ lb }}</th>{% endfor %}</tr>
+    {% for cat, items in [
+        ('收益类', [('区间收益率', 'ret_pct', 1, 'pct'), ('年化收益率', 'ann_ret_pct', 1, 'pct'),
+                    ('超额年化（vs 同类均值）', 'excess_ann_pct', 1, 'pct')]),
+        ('风险类', [('年化波动率', 'vol_pct', 0, 'pct0'), ('最大回撤', 'max_dd_pct', 0, 'pct0'),
+                    ('当前距区间高点', 'dd_from_high_pct', 0, 'pct0')]),
+        ('性价比类', [('夏普比率', 'sharpe', 0, 'num'), ('卡玛比率', 'calmar', 0, 'num')]),
+        ('创新高类', [('创新高天数占比', 'new_high_pct', 0, 'pct0'), ('创新高次数', 'new_high_cnt', 0, 'int')])] %}
+    {% for label, field, signed, fmt in items %}
+    <tr>
+      {% if loop.first %}<td rowspan="{{ items|length }}" class="muted" style="font-weight:600;border-right:1px solid #e5e7eb">{{ cat }}</td>{% endif %}
+      <td class="muted">{{ label }}</td>
+      {% for wn, _ in wins %}
+      {% set m = PM[wn] %}
+      <td class="num {{ ('pos' if m[field] and m[field] > 0 else 'neg' if m[field] and m[field] < 0 else '') if signed else '' }}">
+        {%- if m and m[field] is not none -%}
+          {%- if fmt == 'pct' %}{{ m[field]|pct }}{% elif fmt == 'pct0' %}{{ m[field]|num(2) }}%{% elif fmt == 'int' %}{{ m[field] }}{% else %}{{ m[field]|num(2) }}{% endif -%}
+          {%- if m.rank and m.rank[field] %}<br><span class="sub" style="font-size:11px">{{ m.rank[field][0] }}/{{ m.rank[field][1] }}</span>{% endif -%}
+          {%- if m.partial %}<span class="sub" style="font-size:11px">*</span>{% endif -%}
+        {%- else %}—{%- endif -%}
+      </td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </table>
+  {% if (PM.m6 and PM.m6.partial) or (PM.y1 and PM.y1.partial) or (PM.y2 and PM.y2.partial) or (PM.y3 and PM.y3.partial) %}
+  <p class="sub" style="margin-top:8px;font-size:12px">* 该产品净值序列长度不足对应窗口，指标按可得数据计算（partial）。</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ========== 四、历史仓位 · 风格 · 行业 · 板块（衍生回归） ========== -->
+{% if prod_ts and ts_svgs %}
+{% set long_src = prod_ts.source == 'long' %}
+<div class="card">
+  <h2>四、历史仓位 · 风格 · 行业分布 <span class="sub dv" style="font-weight:600">{% if long_src %}（衍生，模型测算）用最近 60 个交易日的净值涨跌反推持仓结构，行业基准为 31 个申万一级行业指数（转债不计入仓位；经 2026Q2 披露验证，混合型配对偏差 +0.1%、偏差绝对值中位 3.7%）（长序列口径，覆盖成立以来）{% else %}（衍生，模型测算）用最近 60 个交易日净值反推，行业基准按当时公募持仓构造、不使用未来数据（2023Q2 起）· 行业回归拟合优度中位 {{ prod_ts.r2_med }}{% endif %}</span></h2>
+  <div id="tsrange" style="display:flex;gap:6px;margin:8px 0">
+    {% for k, lb in ts_ranges %}
+    <button data-k="{{ k }}" style="padding:4px 12px;border:1px solid #1a5fb4;border-radius:14px;font-size:12px;cursor:pointer;background:{{ '#1a5fb4' if k == 'all' else '#fff' }};color:{{ '#fff' if k == 'all' else '#1a5fb4' }}">{{ lb }}</button>
+    {% endfor %}
+  </div>
+  <h3 style="margin:14px 0 4px;font-size:14px">估计权益仓位（占净值 %，虚线为类型上限 {{ prod_ts.cap_pct }}%）</h3>
+  {% for k, lb in ts_ranges %}<div class="tsv" data-k="{{ k }}" style="display:{{ 'none' if k != 'all' else 'block' }}">{{ ts_svgs[k].equity|safe }}</div>{% endfor %}
+  <p class="sub" style="margin-top:4px;font-size:12px">回归系数之和。个股集中持仓的波动大于行业基准组合，回归值存在系统放大{% if not long_src %}，对峰值超过类型上限的产品已按「峰值=上限」校准（校准系数 {{ prod_ts.scale }}），个别时点仍可能略超上限{% endif %}；固收特征产品的权益估计趋近 0 属正常。</p>
+  {% if prod_ts.style_share %}
+  <h3 style="margin:14px 0 4px;font-size:14px">风格暴露：成长配置占比（%，虚线 50% 为成长/价值分界）</h3>
+  {% for k, lb in ts_ranges %}<div class="tsv" data-k="{{ k }}" style="display:{{ 'none' if k != 'all' else 'block' }}">{{ ts_svgs[k].style|safe }}</div>{% endfor %}
+  <p class="sub" style="margin-top:4px;font-size:12px">{% if long_src %}风格判断：与国证成长 / 国证价值指数涨跌比对得出{% else %}风格判断：{{ prod_ts.style_method }}，拟合优度中位 {{ prod_ts.style_r2_med }}{% endif %}。占比 &gt;50% 偏成长，&lt;50% 偏价值；占比由回归系数换算（含少量平滑处理，合计 100%），不含仓位高低信息（仓位见上图）。</p>
+  {% endif %}
+  {% if prod_ts.style_pctile %}
+  <h3 style="margin:14px 0 4px;font-size:14px">成长因子同类分位数（%，在同期{{ p.product_type }}产品中的成长占比分位，虚线 50% 为同类中位）</h3>
+  {% for k, lb in ts_ranges %}<div class="tsv" data-k="{{ k }}" style="display:{{ 'none' if k != 'all' else 'block' }}">{{ ts_svgs[k].pctile|safe }}</div>{% endfor %}
+  <p class="sub" style="margin-top:4px;font-size:12px">读法：分位数越高，该产品在同类中越偏成长（如 80% = 比同类 80% 的产品更偏成长）。与上方绝对占比结合看：占比是绝对配置，分位数是相对同类的位置。</p>
+  {% endif %}
+  <h3 style="margin:14px 0 4px;font-size:14px">板块分布（8 大板块，每期换算为合计 100%）</h3>
+  {% for k, lb in ts_ranges %}<div class="tsv" data-k="{{ k }}" style="display:{{ 'none' if k != 'all' else 'block' }}">{{ ts_svgs[k].sector|safe }}</div>{% endfor %}
+  <h3 style="margin:14px 0 4px;font-size:14px">行业分布（申万一级{% if long_src %}，全部 31 个行业、颜色按最新权重降序{% endif %}，每期换算为合计 100%）</h3>
+  {% for k, lb in ts_ranges %}<div class="tsv" data-k="{{ k }}" style="display:{{ 'none' if k != 'all' else 'block' }}">{{ ts_svgs[k].ind|safe }}</div>{% endfor %}
+  {% if prod_ts.alpha_bench %}
+  <h3 style="margin:14px 0 4px;font-size:14px">滚动年化 Alpha（基准按产品定位：{{ prod_ts.positioning.label }} · {{ prod_ts.positioning.bench }}，虚线为 0）</h3>
+  {% for k, lb in ts_ranges %}<div class="tsv" data-k="{{ k }}" style="display:{{ 'none' if k != 'all' else 'block' }}">{{ ts_svgs[k].alpha|safe }}</div>{% endfor %}
+  <p class="sub" style="margin-top:4px;font-size:12px">
+    {% if not long_src %}定位依据：风格回归成长占比均值 {{ prod_ts.positioning.growth_mean }}%（&gt;55% 窗口占比 {{ prod_ts.positioning.p_growth }}%，&lt;45% 占比 {{ prod_ts.positioning.p_value }}%），持仓风格标签「{{ prod_ts.positioning.hold_label or '—' }}」；两信号同向才判定为成长/价值型，否则视为均衡型（基准中证800）。{% endif %}
+    {% if prod_ts.alpha_bench_stats %}
+    赛道内超额：相对 {{ prod_ts.positioning.bench }} 的年化 Alpha 均值 <b class="{{ 'pos' if prod_ts.alpha_bench_stats.mean>0 else 'neg' }}">{{ prod_ts.alpha_bench_stats.mean }}%</b> · 正超额窗口占比 {{ prod_ts.alpha_bench_stats.pos_share }}% · 最新 {{ prod_ts.alpha_bench_stats.latest }}%。
+    {% endif %}
+  </p>
+  {% endif %}
+  <p class="sub" style="margin-top:8px;font-size:12px">注：历史各时点的行业/仓位由该时点前 60 个交易日的周度收益回归得到{% if long_src %}，行业基准为 31 个申万一级行业指数，序列可回溯至产品成立以来{% else %}，行业基准按当时公募持仓构造（不使用未来数据），无需产品自身历史持仓{% endif %}。估计值为模型结果，仅供参考。</p>
+</div>
+<script>
+(function(){
+  const box=document.getElementById('tsrange');
+  box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    box.querySelectorAll('button').forEach(x=>{
+      const on=x.dataset.k===b.dataset.k;
+      x.style.background=on?'#1a5fb4':'#fff'; x.style.color=on?'#fff':'#1a5fb4';
+    });
+    document.querySelectorAll('.tsv').forEach(d=>{
+      d.style.display=d.dataset.k===b.dataset.k?'block':'none';
+    });
+  }));
+})();
+</script>
+{% endif %}
+
+{% if p.pos_est %}
+{% set pe = p.pos_est %}
+{% set actual_eq = (p.allocation or {}).equity %}
+<div class="card">
+  <h2>当前仓位与行业测算 <span class="sub dv" style="font-weight:600">（衍生）{{ pe.method }} · 时间加权非负 ElasticNet · 窗口 {{ pe.window[0] }} ~ {{ pe.window[1] }}（{{ pe.n_obs }} 个交易日）· 拟合 R² {{ pe.r2 }}</span></h2>
+  <div class="grid g4" style="margin-bottom:10px">
+    <div class="kpi"><div class="v dv" style="font-weight:600">{{ pe.est_equity_pct|num(1) }}%</div><div class="l">估计权益仓位（测算值）</div></div>
+    <div class="kpi"><div class="v">{{ actual_eq|num(1) }}%</div><div class="l">实际权益仓位（{{ period }} 季报）</div></div>
+    {% if actual_eq %}
+    {% set dev = pe.est_equity_pct - actual_eq %}
+    <div class="kpi"><div class="v {{ 'pos' if dev > 0 else 'neg' }}" style="font-weight:600">{{ dev|pct }}</div><div class="l">测算-实际偏离（或含季末后调仓）</div></div>
+    {% endif %}
+    {% if pe.est_equity_1y %}
+    <div class="kpi"><div class="v dv" style="font-weight:600">{{ pe.est_equity_1y.est_equity_pct|num(1) }}%</div><div class="l">近1年仓位中枢（250 日窗口，R²={{ pe.est_equity_1y.r2 }}）</div></div>
+    {% endif %}
+  </div>
+  {% if pe.industries %}
+  <table>
+    <tr><th>申万一级行业</th><th class="num">测算仓位（占净值）</th><th style="width:50%">占比</th></tr>
+    {% set m = pe.industries.values()|list|max %}
+    {% for ind, w in pe.industries.items() %}
+    <tr><td>{{ ind }}</td><td class="num dv">{{ w|num(2) }}%</td>
+      <td><span class="bar-wrap" style="width:95%"><span class="bar" style="width:{{ (w/m*100)|round(0)|int }}%"></span></span></td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <p class="sub" style="margin-top:8px;font-size:12px">方法：{% if pe.method == '持仓行业回归法' %}信达证券持仓行业回归法——产品日收益率对各行业<b>持仓股票组合</b>收益率（有持仓行业用产品自身前十大行业组合，无持仓行业用<b>公募重仓行业组合</b>——全市场 2124 只主动偏股公募基金季度重仓股构建——2023Q2 起 13 期持仓按披露时点（+30 日）拼接成 point-in-time 行业组合）做时间加权 Lasso 回归（α=5e-6，经 {{ period }} 实际仓位校准，样本平均偏差约 7.9%），系数即行业仓位占净值比。回归窗口自持仓披露日（06-30）起，与持仓快照逻辑一致。{% else %}天相{% if '公募' in pe.regressor %}增强版{% endif %}仓位测算——产品日收益率对{% if '公募' in pe.regressor %}<b>公募重仓行业组合</b>（全市场 2124 只主动偏股公募基金季度重仓股构建，2023Q2 起 13 期按披露时点拼接，31 个申万一级行业全覆盖）{% else %} 31 个申万一级行业指数{% endif %}日收益率做时间加权 Lasso 回归（α=5e-6，经 {{ period }} 实际仓位校准，样本平均偏差约 6.2%），系数之和为估计权益仓位（上限 40%）。{% if pe.r2_alt is not none %}另一回归元版本 R²={{ pe.r2_alt }}，取拟合更优者展示。{% endif %}{% endif %}测算结果为模型估计值，仅供参考。</p>
+</div>
+{% endif %}
+
+<!-- ========== 五、季报披露信息（{{ period }}） ========== -->
+<div class="card">
+  <h2>五、季报披露 · 资产配置 <span class="sub">占净资产比，{{ period }}</span></h2>
+  {% set a = p.allocation or {} %}
+  {% set maxv = [a.equity or 0, a.fixed_income or 0, a.cash or 0, a.other or 0]|max %}
+  <table>
+    <tr><th>资产类别</th><th class="num">占净资产比例</th><th style="width:45%">分布</th></tr>
+    {% for label, val, cls in [('权益类', a.equity, 'bar'), ('固定收益类', a.fixed_income, 'bar eq'), ('流动性资产', a.cash, 'bar oth'), ('其他资产', a.other, 'bar oth')] %}
+    <tr>
+      <td>{{ label }}</td>
+      <td class="num">{{ val|num(2) }}%</td>
+      <td>{% if val and maxv %}<span class="bar-wrap" style="width:90%"><span class="{{ cls }}" style="width:{{ (val/maxv*100)|round(0)|int }}%"></span></span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    <tr><td><b>合计</b></td><td class="num"><b>{{ a.total|num(2) }}%</b></td><td></td></tr>
+  </table>
+</div>
+
+{% set tm = p.top10_metrics or {} %}
+{% if p.style_label or tm.weighted_pe %}
+<div class="grid g4">
+  <div class="kpi"><div class="v dv" style="font-size:18px">{{ p.style_label or '—' }}</div><div class="l">风格标签（衍生·加权PE vs 全A中位数）</div></div>
+  <div class="kpi"><div class="v dv">{{ tm.weighted_pe|num(1) }}<br><span class="sub" style="font-size:10px;font-weight:400">同类均值 {{ type_pe_avg.get(p.product_type)|num(1) }} · 中证800 {{ csi800_val.pe_ttm|num(1) }}</span></div><div class="l">前十大加权PE（衍生·覆盖 {{ ((tm.weighted_pe_coverage or 0)*100)|round(0)|int }}% · 中证800 为官方 PE(TTM) {{ csi800_val.date }}}</div></div>
+  <div class="kpi"><div class="v dv">{{ tm.weighted_pb|num(2) }}</div><div class="l">前十大加权PB（衍生）</div></div>
+</div>
+{% endif %}
+
+{% if p.top10_stocks %}
+<div class="card">
+  <h2>季报披露 · 前{{ p.top10_stocks|length }}大股票持仓 <span class="sub">占净值合计 {{ tm.concentration|num(1) }}%{% if p.top10_stocks|length < 10 %} · 本期报告披露 {{ p.top10_stocks|length }} 只{% endif %}</span></h2>
+  <table>
+    <tr><th>#</th><th>代码</th><th>名称</th><th class="dv" style="font-weight:600">行业*</th><th class="num">占净值比</th><th class="num dv" style="font-weight:600">PE(TTM)*</th><th class="num dv" style="font-weight:600">PB*</th><th class="num dv" style="font-weight:600">区间涨跌*</th></tr>
+    {% for s in p.top10_stocks %}
+    {% set rs = s.ret_since %}
+    <tr>
+      <td class="muted">{{ loop.index }}</td>
+      <td class="mono">{{ s.code }}</td>
+      <td>{{ s.stock_name or s.name or '—' }}</td>
+      <td><span class="tag tag-dv">{{ s.industry or '—' }}</span></td>
+      <td class="num">{{ s.weight|num(2) }}%</td>
+      <td class="num dv">{{ s.pe|num(1) }}</td>
+      <td class="num dv">{{ s.pb|num(2) }}</td>
+      <td class="num dv {{ 'pos' if rs and rs > 0 else ('neg' if rs is not none) }}" style="font-weight:600">{{ rs|pct }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="sub" style="margin-top:8px;font-size:12px">* 深蓝色为衍生值（外部 API 计算）：行业=Tushare 映射，PE/PB=0630 估值快照，区间涨跌=0630→0818 总市值比值近似。代码/名称/占净值比为季报原值。</p>
+</div>
+{% endif %}
+
+{% if p.top10_industry_dist %}
+<div class="card">
+  <h2>季报披露 · 前十大持仓行业分布（按持仓权重，申万一级）</h2>
+  {% set m = p.top10_industry_dist[0].weight if p.top10_industry_dist else 1 %}
+  <table>
+    <tr><th>行业</th><th class="num">权重</th><th style="width:55%">占比</th></tr>
+    {% for d in p.top10_industry_dist[:10] %}
+    <tr><td>{{ d.industry }}</td><td class="num">{{ d.weight|num(2) }}%</td>
+      <td><span class="bar-wrap" style="width:95%"><span class="bar" style="width:{{ (d.weight/m*100)|round(0)|int }}%"></span></span></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<div class="grid g2">
+  {% if p.top10_bonds %}
+  <div class="card">
+    <h2>季报披露 · 前五大债券持仓</h2>
+    <table>
+      <tr><th>#</th><th>名称</th><th class="num">占净值比</th></tr>
+      {% for b in p.top10_bonds %}
+      <tr><td class="muted">{{ loop.index }}</td><td style="white-space:normal">{{ b.name }}</td><td class="num">{{ b.weight|num(2) }}%</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+  {% if p.top10_funds %}
+  <div class="card">
+    <h2>季报披露 · 前五大基金持仓</h2>
+    <table>
+      <tr><th>#</th><th>名称</th><th class="num">占净值比</th></tr>
+      {% for b in p.top10_funds %}
+      <tr><td class="muted">{{ loop.index }}</td><td style="white-space:normal">{{ b.name }}</td><td class="num">{{ b.weight|num(2) }}%</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ========== 六、投资经理观点与展望 ========== -->
+{% set vs = p.view_summary %}
+{% if vs %}
+<div class="card">
+  <h2>六、投资经理观点 <span class="sub dv" style="font-weight:600">（衍生）判断/主题为规则提取*</span></h2>
+  <div class="view-card">
+    {% set themes = vs.themes or [] %}
+    {% set bull = themes|selectattr('dir','equalto','偏多')|list %}
+    {% set bear = themes|selectattr('dir','equalto','偏空')|list %}
+    {% if bull %}
+    <div class="head"><span class="sub" style="min-width:2.4em;font-weight:700;color:#dc2626">偏多</span>{% for t in bull %}<span class="tag tag-red">{{ t.name if t is mapping else t }}</span>{% endfor %}</div>
+    {% endif %}
+    {% if bear %}
+    <div class="head"><span class="sub" style="min-width:2.4em;font-weight:700;color:#16a34a">偏空</span>{% for t in bear %}<span class="tag tag-green">{{ t.name if t is mapping else t }}</span>{% endfor %}</div>
+    {% endif %}
+    {% set neutral = themes|rejectattr('dir','equalto','偏多')|rejectattr('dir','equalto','偏空')|list %}
+    {% if neutral %}
+    <div class="head"><span class="sub" style="min-width:2.4em;font-weight:700">关注</span>{% for t in neutral %}<span class="tag tag-dv">{{ t.name if t is mapping else t }}</span>{% endfor %}</div>
+    {% endif %}
+    {% if vs.summary %}<p class="sum">{{ vs.summary }}</p>{% endif %}
+    {% if vs.actions %}
+    <p class="sum muted" style="margin-top:6px"><b>操作：</b>{% for a in vs.actions %}{{ a }}{% if not loop.last %}；{% endif %}{% endfor %}</p>
+    {% endif %}
+  </div>
+  {% if p.investment_views %}
+  <details>
+    <summary>展开原文要点（{{ p.investment_views|select()|list|length }} 节，按句切分）</summary>
+    {% for k, v in p.investment_views.items() %}
+      {% if v %}
+      <div style="margin-top:12px">
+        <p style="font-weight:600;color:var(--primary-d);margin-bottom:6px">【{{ {'review':'市场回顾与运作分析','outlook':'后市展望','risk':'风险提示'}.get(k, k) }}】</p>
+        <ul class="view-points">
+          {% for s in split_sentences(v) %}<li>{{ s }}。</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    {% endfor %}
+  </details>
+  {% endif %}
+</div>
+{% elif p.investment_views %}
+<div class="card">
+  <h2>六、投资分析与展望</h2>
+  {% for k, v in p.investment_views.items() %}
+    {% if v %}
+    <div style="margin-bottom:14px">
+      <p style="font-weight:600;color:var(--primary-d);margin-bottom:6px">{{ {'review':'市场回顾与运作分析','outlook':'后市展望','risk':'风险提示'}.get(k, k) }}</p>
+      <ul class="view-points">
+        {% for s in split_sentences(v) %}<li>{{ s }}。</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><h2>六、投资分析与展望</h2><p class="sub">本产品季度报告未披露投资观点（固收/货币型常见，属正常）。</p></div>
+{% endif %}
+
+{% if siblings %}
+<div class="card">
+  <h2>同投管人其他产品</h2>
+  <p>{% for s in siblings %}<a href="/product/{{ s.pkey|urlencode }}">{{ s.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</div>
+{% endif %}
+
+<p class="sub" style="font-size:12px">* 区间涨跌为总市值口径近似（2026-06-30 → 2026-08-18）。数据来源：产品 {{ period }} 季度报告{{ '（' + p.source_file + '）' if p.source_file else '' }}。</p>
+
+{% if nav_cmp_json %}
+<script>
+const NVC = {{ nav_cmp_json|safe }};
+(function(){
+  const box=document.getElementById('nvchart'), leg=document.getElementById('nvlegend'),
+        sel=document.getElementById('nvsel');
+  const W=860,H=260,PL=34,PR=118,PT=12,PB=24;
+  const TD={'全部':null,'近半年':121,'近1年':243,'近2年':486,'近3年':729};
+  const years=[...new Set(NVC.dates.map(d=>d.slice(0,4)))].sort().reverse();
+  const RANGES=Object.keys(TD).map(k=>[k,TD[k]]).concat(years.map(y=>[y+'年','Y'+y]));
+  let view={dates:NVC.dates,series:NVC.series.map(s=>({...s,data:s.data}))};
+  // 下拉框
+  RANGES.forEach(([label])=>{
+    const o=document.createElement('option'); o.value=label; o.textContent='区间：'+label;
+    sel.appendChild(o);
+  });
+  sel.value='近3年';
+  sel.addEventListener('change',()=>sliceTo(sel.value));
+  // 悬停提示
+  const tip=document.createElement('div');
+  tip.style.cssText='position:absolute;display:none;background:rgba(255,255,255,.96);border:1px solid #d1d5db;border-radius:6px;padding:5px 9px;font-size:11px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12);z-index:5;white-space:nowrap';
+  box.appendChild(tip);
+  function sliceTo(label){
+    const def=RANGES.find(r=>r[0]===label); if(!def) return;
+    const n=NVC.dates.length;
+    let i0=0, i1=n;
+    if(def[1]===null){ i0=0; }
+    else if(typeof def[1]==='number'){ i0=Math.max(0,n-def[1]); }
+    else {
+      const y=def[1].slice(1);
+      i0=NVC.dates.findIndex(d=>d.slice(0,4)===y); if(i0<0)i0=0;
+      const j=NVC.dates.findIndex((d,i)=>i>i0&&d.slice(0,4)!==y);
+      i1=j>0?j:n;
+    }
+    view.dates=NVC.dates.slice(i0,i1);
+    view.series=NVC.series.map(s=>{
+      let raw=s.data.slice(i0,i1);
+      const b=raw.find(v=>v!=null);
+      const data=b?raw.map(v=>v==null?null:v/b):raw;
+      return {...s,data};
+    });
+    render();
+  }
+  function render(){
+    const n=view.dates.length;
+    const X=i=>PL+i*(W-PL-PR)/Math.max(n-1,1);
+    let mn=Infinity,mx=-Infinity;
+    view.series.forEach(s=>s.data.forEach(v=>{if(v==null)return;if(v<mn)mn=v;if(v>mx)mx=v;}));
+    if(!isFinite(mn)){box.querySelector('svg')?.remove();return;}
+    const rg=(mx-mn)||1e-9; mn-=rg*0.08; mx+=rg*0.08;
+    const Y=v=>PT+(H-PT-PB)*(1-(v-mn)/(mx-mn));
+    let svg=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;min-width:600px;height:auto;display:block">`;
+    [0.25,0.5,0.75].forEach(f=>{
+      const y=PT+f*(H-PT-PB);
+      const val=mx-f*(mx-mn);
+      svg+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="#e5e7eb" stroke-dasharray="3 3"/>`;
+      svg+=`<text x="${PL-4}" y="${y}" font-size="9" fill="#9aa0a6" text-anchor="end" dominant-baseline="middle">${((val-1)*100).toFixed(0)}%</text>`;
+    });
+    view.series.forEach(s=>{
+      const pts=s.data.map((v,i)=>v==null?null:X(i).toFixed(1)+','+Y(v).toFixed(1)).filter(Boolean).join(' ');
+      if(!pts)return;
+      const main=s.name==='本产品';
+      svg+=`<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${main?2.4:1.5}" stroke-linejoin="round"/>`;
+      const lv=[...s.data].reverse().find(v=>v!=null), fv=s.data.find(v=>v!=null);
+      const retv=(lv&&fv)?((lv/fv-1)*100).toFixed(1):'—';
+      svg+=`<text x="${W-PR+6}" y="${Y(lv).toFixed(1)}" font-size="10" fill="${s.color}" dominant-baseline="middle">${s.name} ${retv>0?'+'+retv:retv}%</text>`;
+    });
+    svg+=`<line id="nvvl" x1="0" y1="${PT}" x2="0" y2="${H-PB}" stroke="#9ca3af" stroke-dasharray="3 3" style="display:none"/>`;
+    svg+=`<text x="${PL}" y="${H-6}" font-size="10" fill="#9aa0a6">${view.dates[0]}</text>`;
+    svg+=`<text x="${W-PR}" y="${H-6}" font-size="10" fill="#9aa0a6" text-anchor="end">${view.dates[n-1]}</text>`;
+    svg+='</svg>';
+    box.querySelector('svg')?.remove();
+    box.insertAdjacentHTML('afterbegin',svg);
+    leg.innerHTML=view.series.map(s=>`<span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:14px;height:3px;background:${s.color}"></span>${s.name}</span>`).join('');
+    // 悬停
+    const svgEl=box.querySelector('svg'), vl=svgEl.querySelector('#nvvl');
+    svgEl.addEventListener('mousemove',ev=>{
+      const rect=svgEl.getBoundingClientRect();
+      const mx=(ev.clientX-rect.left)*(W/rect.width);
+      let i=Math.round((mx-PL)/((W-PL-PR)/Math.max(view.dates.length-1,1)));
+      i=Math.max(0,Math.min(view.dates.length-1,i));
+      vl.setAttribute('x1',X(i));vl.setAttribute('x2',X(i));
+      vl.style.display='';
+      let html=`<b>${view.dates[i]}</b>`;
+      view.series.forEach(s=>{const v=s.data[i];
+        if(v!=null)html+=`<br><span style="color:${s.color}">●</span> ${s.name} ${((v-1)*100>0?'+':'')+((v-1)*100).toFixed(1)}%`;});
+      tip.innerHTML=html; tip.style.display='block';
+      tip.style.left=Math.min(ev.clientX-rect.left+12,rect.width-160)+'px';
+      tip.style.top='8px';
+    });
+    svgEl.addEventListener('mouseleave',()=>{tip.style.display='none';vl.style.display='none';});
+  }
+  sliceTo('近3年');
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,1297 @@
+{% extends "base.html" %}
+{% block title %}分析工具{% endblock %}
+{% block nav_cmp %}active{% endblock %}
+{% block extra_css %}
+<style>
+.cmp-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.cmp-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;border:1px solid var(--line);background:#f8fafc;font-size:13px}
+.cmp-chip .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+.cmp-chip a{color:var(--text)}
+.cmp-chip .x{cursor:pointer;color:#94a3b8;font-weight:700;padding:0 2px}
+.cmp-chip .x:hover{color:var(--red)}
+.cmp-search{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.cmp-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.cmp-filters select,.cmp-filters input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff}
+.cmp-filters select{max-width:220px;flex:none}
+.cmp-filters input{flex:1;min-width:180px}
+.pick-list{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+.pick-item{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:13px}
+.pick-item:last-child{border-bottom:none}
+.pick-item:hover{background:#f1f5f9}
+.pick-item.on{background:#eff6ff}
+.pick-item.dis{opacity:.45;cursor:not-allowed}
+.pick-item .pi-name{font-weight:600;min-width:220px}
+.pick-item .pi-meta{color:var(--muted);font-size:12px}
+.pick-item .pi-size{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+.cmp-tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.rtab{padding:5px 14px;border:1px solid var(--line);border-radius:18px;background:#fff;font-size:12px;cursor:pointer;color:var(--muted)}
+.rtab.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px}
+.legend .li{display:inline-flex;align-items:center;gap:5px}
+.legend .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+#nav-chart{position:relative}
+@media(max-width:640px){ #nav-chart{overflow-x:auto;-webkit-overflow-scrolling:touch} #nav-chart svg{width:640px;min-width:640px} }
+.hold-hl td{background:#fffbeb}
+.stkbar{display:flex;height:16px;border-radius:4px;overflow:hidden;min-width:260px;flex:1}
+.stkbar i{display:block;height:100%}
+.gbar{display:inline-block;width:110px;height:12px;border-radius:3px;overflow:hidden;background:#e2e8f0;margin-left:8px;vertical-align:middle}
+.gbar i{display:block;height:100%;background:var(--green)}
+td .mini{display:inline-block;height:4px;border-radius:2px;background:var(--primary);opacity:.55;margin-left:6px;vertical-align:middle}
+/* 组合分析 */
+.pbtn{padding:7px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;cursor:pointer}
+.pbtn:hover{border-color:var(--primary);color:var(--primary)}
+.pbtn-warn{color:var(--red)}
+.pbtn-warn:hover{border-color:var(--red);color:var(--red)}
+.winput{width:72px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;text-align:right;font-variant-numeric:tabular-nums}
+.row-del{cursor:pointer;color:#94a3b8;font-weight:700;padding:0 6px;user-select:none}
+.row-del:hover{color:var(--red)}
+.bad-row td{background:#fef2f2}
+.rk-top{background:#fee2e2 !important;font-weight:600}
+.rk-bottom{background:#d1fae5 !important;font-weight:600}
+.pf-stackbar{display:flex;height:18px;border-radius:5px;overflow:hidden;min-width:280px;flex:1}
+.pf-stackbar i{display:block;height:100%}
+.pf-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px}
+.pf-legend .li{display:inline-flex;align-items:center;gap:5px}
+.pf-legend .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+.lt-row{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.lt-row .lb{width:150px;font-size:12px;color:var(--muted);text-align:right;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt-row .stkbar{min-width:200px}
+#pf-paste{width:100%;min-height:90px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-family:inherit}
+.big-kpi{font-size:22px;font-weight:700;color:var(--primary-d)}
+.mtable{width:100%;border-collapse:collapse;margin:4px 0}
+.mtable td,.mtable th{padding:4px 8px;font-size:12.5px;border-bottom:1px solid var(--line);text-align:left}
+.mtable th{color:var(--muted);font-weight:600}
+.mtable .num{text-align:right}
+.ind-chip{display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;margin:2px 6px 2px 0;background:#eef2f7;color:#334155}
+.pos{color:var(--red);font-weight:600}
+.neg{color:var(--green);font-weight:600}
+.fund-x{cursor:pointer}
+</style>
+{% endblock %}
+{% block content %}
+<h1>分析工具</h1>
+<div id="data-err" class="card" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;font-size:14px"></div>
+
+<!-- ================= 模块一：产品对比 ================= -->
+<div class="card" style="background:#f0f7ff;border-color:#bfdbfe">
+  <h2 style="margin-bottom:6px">① 产品对比</h2>
+  <div class="intro" style="margin:0">作用：<b>并排比较 2–10 只候选产品的业绩、风险、风格与持仓</b>，回答"这几只产品谁更好、差异在哪、选谁"的问题。使用说明：在下方列表中按投管人/类型筛选或搜索产品，点击加入（最多 10 只）；加入 2 只以上自动生成对比表——区间收益与同类排名、净值走势、风险指标（波动/回撤/夏普）、风格定位、行业板块结构、前十大重仓重合度。点产品名可跳转单产品画像。</div>
+</div>
+
+<div class="card" id="cmp-picker-card">
+  <h2>选择产品 <span class="muted" style="font-weight:400;font-size:12px" id="pick-cnt"></span></h2>
+  <div class="cmp-chips" id="chips"></div>
+  <div class="cmp-filters">
+    <select id="cmp-mgr"></select>
+    <select id="cmp-type"></select>
+    <input id="cmp-search" placeholder="搜索产品名称 / 代码 / 风格标签">
+    <span class="muted" id="cmp-matched" style="font-size:12px;white-space:nowrap;align-self:center"></span>
+  </div>
+  <div id="pick-list" class="pick-list"></div>
+</div>
+
+<p class="sub" id="cmp-hint" style="display:none;margin:-6px 0 14px 4px">至少选择 2 只产品开始对比。</p>
+
+<div id="cmp-body" style="display:none">
+  <div class="card">
+    <h2>基本信息与区间收益</h2>
+    <div class="table-wrap"><table id="t-perf"></table></div>
+    <p class="sub" style="margin-top:8px">收益区间截至<span id="perf-asof"></span>；括号内为同产品类型内排名。</p>
+  </div>
+
+  <div class="card">
+    <h2>历史净值走势（区间起点 = 100）</h2>
+    <div class="cmp-tabs" id="nav-ranges"></div>
+    <div id="nav-chart"></div>
+    <div class="legend" id="nav-legend"></div>
+    <p class="sub" id="nav-note" style="margin-top:6px"></p>
+  </div>
+
+  <div class="card">
+    <h2>风险收益指标</h2>
+    <div class="cmp-tabs" id="risk-tabs"></div>
+    <div class="table-wrap"><table id="t-risk"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>当下风格</h2>
+    <div class="table-wrap"><table id="t-style"></table></div>
+    <p class="sub" style="margin-top:8px">风格回归定位 / 成长占比 / 估计仓位来自滚动回归测算（覆盖部分产品，深蓝色为衍生值）；集中度与 PE / PB 为当期前十大加权口径。</p>
+  </div>
+
+  <div class="card">
+    <h2>行业板块分布（当期前十大重仓）</h2>
+    <div id="sec-bars"></div>
+    <p class="sub" style="margin:10px 0 14px">上图为各产品前十大重仓的行业板块结构（重仓组合内占比，合计 100%）。</p>
+    <div class="table-wrap"><table id="t-ind"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>前十大持仓异同</h2>
+    <p class="sub" id="hold-sum" style="margin-bottom:10px"></p>
+    <div class="table-wrap"><table id="t-hold"></table></div>
+  </div>
+</div>
+
+<!-- ================= 模块二：组合分析 ================= -->
+<div class="card" style="background:#f0f7ff;border-color:#bfdbfe">
+  <h2 style="margin-bottom:6px">② 组合分析</h2>
+  <div class="intro" style="margin:0">作用：<b>把若干产品按权重搭成一个组合，透视它的类型/评级结构与穿透配置</b>，回答"这批产品配在一起整体是什么样子、有没有过度集中"的问题——适合组合调整前的方案验证。使用说明：三种入组方式——搜索点击添加（养老金产品）、粘贴代码批量添加（每行"代码 权重%"）、上传 Excel（可先下载样本模板）。<b>支持混合持仓</b>：代码列可直接粘贴/上传 A股股票（如 600036）、公募基金（如 000006）、ETF（如 510300）与养老金产品，基金行点击名称展开行业分布/十大重仓/风格/同类排名，第 5 模块输出全口径穿透（权益仓位+板块 vs 中证800）。权重可直接在清单表中修改，或一键平均分配。组合自动保存在本地，刷新不丢失。</div>
+</div>
+
+<div id="view-pf">
+  <div class="card">
+    <h2>构建组合 <span class="muted" style="font-weight:400;font-size:12px" id="pf-sum"></span></h2>
+    <div class="cmp-filters">
+      <select id="pf-mgr"></select>
+      <select id="pf-type"></select>
+      <input id="pf-search" placeholder="搜索产品名称 / 代码 / 风格标签，点击加入组合">
+      <span class="muted" id="pf-matched" style="font-size:12px;white-space:nowrap;align-self:center"></span>
+    </div>
+    <div id="pf-list" class="pick-list"></div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
+      <button class="pbtn" id="pf-upload-btn">上传 Excel</button>
+      <input type="file" id="pf-file" accept=".xlsx,.xls" style="display:none">
+      <button class="pbtn" id="pf-sample">下载样本 Excel</button>
+      <button class="pbtn" id="pf-export">导出当前组合</button>
+      <button class="pbtn" id="pf-paste-btn">粘贴代码批量添加</button>
+      <button class="pbtn" id="pf-evenize">权重平均分配</button>
+      <button class="pbtn" id="pf-normalize">按占比归一化</button>
+      <button class="pbtn pbtn-warn" id="pf-clear">清空组合</button>
+      <span class="muted" id="pf-msg" style="font-size:12px"></span>
+    </div>
+    <textarea id="pf-paste" style="display:none" placeholder="每行一条：产品代码 [权重%]&#10;例如：&#10;PAB011 30&#10;05A002&#10;02Ca03 20&#10;代码后缀（.YLJ 等）可省略，系统会自动模糊匹配"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>0. 资产清单</h2>
+    <div class="table-wrap"><table id="pf-table"></table></div>
+    <p class="sub" id="pf-note" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card">
+    <h2>1. 组合类型分布（按权重）</h2>
+    <div id="pf-cat"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. 类型 × 池评级矩阵（按权重）</h2>
+    <div class="table-wrap"><table id="pf-matrix"></table></div>
+    <p class="sub" style="margin-top:8px">池评级来自招行受托产品池名单（优选 / 常规 / 限投 / 禁投），未在名单内的产品计入"无评级"。</p>
+  </div>
+
+  <div class="card">
+    <h2>3. 成员收益排名 <span class="muted" style="font-weight:400;font-size:12px">红底=组内前20%，绿底=后20%</span></h2>
+    <div class="cmp-tabs" id="pf-rk-tabs"></div>
+    <div class="cmp-tabs" id="pf-rk-scope"></div>
+    <div class="table-wrap"><table id="pf-rank"></table></div>
+  </div>
+
+  <div class="card" id="pf-lk-card">
+    <h2>4. 混合持仓穿透分析 <span class="muted" style="font-weight:400;font-size:12px">A股股票 / 公募基金 / ETF / 养老金产品 全口径</span></h2>
+    <div id="pf-lk"></div>
+  </div>
+</div>
+
+<script src="/static/xlsx.mini.min.js"></script>
+<script>
+(function(){
+'use strict';
+var COLORS=['#2563eb','#16a34a','#d97706','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#64748b'];
+var PERIODS=[['ytd','今年以来'],['y1','近1年'],['y3','近3年']];
+var RISK_PERIODS=[['m6','近6个月'],['y1','近1年'],['y2','近2年'],['y3','近3年']];
+var MAXN=10;
+var DATA=null, PICK=[], riskP='y1', navRange='all';
+
+function $(id){return document.getElementById(id);}
+function esc(s){return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fnum(v,nd){return v==null?'—':(+v).toFixed(nd==null?2:nd);}
+function fpct(v,nd){return v==null?'—':'<span class="'+(v>0?'pos':'neg')+'">'+(v>0?'+':'')+(+v).toFixed(nd==null?2:nd)+'%</span>';}
+function fplain(v,nd,suf){return v==null?'—':(+v).toFixed(nd==null?2:nd)+(suf||'');}
+function frank(r){return r?' <span class="muted">('+r[0]+'/'+r[1]+')</span>':'';}
+function pal(i){if(i<COLORS.length)return COLORS[i];var h=(i*137.5)%360;return 'hsl('+h.toFixed(0)+',62%,45%)';}
+function selProds(){return PICK.map(function(c){return DATA.products[c];});}
+function plink(p){return '<a href="/product/'+encodeURIComponent(p.code)+'">'+esc(p.name)+'</a>';}
+function yearsAgo(d,y){return (parseInt(d.slice(0,4),10)-y)+d.slice(4);}
+/* ---- 带超时与重试的 fetch：单文件曾达 10MB，弱网下传输挂起导致页面假死 ---- */
+function fetchJson(url,tries,timeoutMs){
+  tries=tries||3;timeoutMs=timeoutMs||25000;
+  function attempt(n){
+    return new Promise(function(resolve,reject){
+      var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+      var tm=ctl?setTimeout(function(){try{ctl.abort();}catch(e){}},timeoutMs):null;
+      fetch(url,ctl?{signal:ctl.signal}:undefined).then(function(r){
+        if(tm)clearTimeout(tm);
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        return r.json();
+      }).then(resolve,function(err){
+        if(tm)clearTimeout(tm);
+        if(n<tries)attempt(n+1).then(resolve,reject);
+        else reject(err);
+      });
+    });
+  }
+  return attempt(1);
+}
+/* ---- 单产品重数据（净值序列/回归时序/回归行业）按需加载并合并进 DATA.products ---- */
+var HEAVY={};
+function loadHeavy(codes,done){
+  var need=[];
+  (codes||[]).forEach(function(c){
+    if(c&&DATA.products[c]&&HEAVY[c]===undefined)need.push(c);
+  });
+  if(!need.length){done();return;}
+  need.forEach(function(c){HEAVY[c]=null;});   /* null = 加载中 */
+  var pend=need.length;
+  need.forEach(function(c){
+    fetchJson('api/cmp/'+encodeURIComponent(c)+'.json',2,20000).then(function(h){
+      var p=DATA.products[c];
+      if(p&&h){
+        if(h.nav)p.nav=h.nav;
+        if(h.ts)p.ts=h.ts;
+        if(h.indts)p.indts=h.indts;
+      }
+      HEAVY[c]=h||{};
+    }).catch(function(){HEAVY[c]={};}).then(function(){
+      if(--pend===0)done();
+    });
+  });
+}
+function fillSel(sel,obj,allLabel){
+  $(sel).innerHTML='<option value="">'+allLabel+'</option>'+Object.keys(obj)
+    .sort(function(a,b){return obj[b]-obj[a]||a.localeCompare(b);})
+    .map(function(k){return '<option value="'+esc(k)+'">'+esc(k)+'（'+obj[k]+'）</option>';}).join('');
+}
+
+/* ---------- 产品选择 ---------- */
+var allList=[];
+function buildList(){
+  allList=Object.keys(DATA.products).map(function(c){return DATA.products[c];});
+  allList.sort(function(a,b){return (a.mgr||'').localeCompare(b.mgr||'')||(a.name||'').localeCompare(b.name||'');});
+  // 投管人 / 类型下拉（按产品数降序）
+  var mgrCnt={},typeCnt={};
+  allList.forEach(function(p){
+    if(p.mgr)mgrCnt[p.mgr]=(mgrCnt[p.mgr]||0)+1;
+    if(p.type)typeCnt[p.type]=(typeCnt[p.type]||0)+1;
+  });
+  function fill(sel,obj,allLabel){fillSel(sel,obj,allLabel);}
+  fill('cmp-mgr',mgrCnt,'全部投管人');
+  fill('cmp-type',typeCnt,'全部类型');
+}
+function renderChips(){
+  $('chips').innerHTML=PICK.map(function(c,i){
+    var p=DATA.products[c];
+    return '<span class="cmp-chip"><span class="dot" style="background:'+pal(i)+'"></span>'
+      +plink(p)+'<span class="x" data-c="'+esc(c)+'" title="移除">✕</span></span>';
+  }).join('')||'<span class="muted" style="font-size:13px">未选择产品</span>';
+  $('pick-cnt').textContent=PICK.length+' / '+MAXN;
+}
+function renderPickList(){
+  var q=($('cmp-search').value||'').trim().toLowerCase();
+  var mgr=$('cmp-mgr').value||'', type=$('cmp-type').value||'';
+  var rows=allList.filter(function(p){
+    if(mgr&&p.mgr!==mgr)return false;
+    if(type&&p.type!==type)return false;
+    if(!q)return true;
+    return ((p.name||'')+(p.code||'')+(p.style||'')).toLowerCase().indexOf(q)>=0;
+  });
+  var full=PICK.length>=MAXN;
+  var html=rows.slice(0,80).map(function(p){
+    var on=PICK.indexOf(p.code)>=0;
+    var cls='pick-item'+(on?' on':(full?' dis':''));
+    return '<div class="'+cls+'" data-c="'+esc(p.code)+'">'
+      +'<span class="pi-name">'+esc(p.name)+'</span>'
+      +'<span class="mono pi-meta">'+esc(p.code||'')+'</span>'
+      +'<span class="pi-meta">'+esc(p.mgr||'')+' · '+esc(p.type||'—')+(p.style?' · '+esc(p.style):'')+'</span>'
+      +'<span class="pi-size">'+(p.sizeYi?fnum(p.sizeYi)+'亿':'')+'</span></div>';
+  }).join('');
+  $('cmp-matched').textContent='匹配 '+rows.length+' 只';
+  if(!html)html='<div class="pick-item"><span class="muted">无匹配产品</span></div>';
+  else if(rows.length>80)html+='<div class="pick-item"><span class="muted">仅显示前 80 条，请用筛选或搜索缩小范围</span></div>';
+  $('pick-list').innerHTML=html;
+}
+function toggle(code){
+  var i=PICK.indexOf(code);
+  if(i>=0)PICK.splice(i,1);
+  else{ if(PICK.length>=MAXN)return; PICK.push(code); }
+  onPickChange();
+}
+function onPickChange(){
+  renderChips();renderPickList();renderAll();
+  var ps=new URLSearchParams(location.search);
+  if(PICK.length)ps.set('codes',PICK.join(','));else ps.delete('codes');
+  history.replaceState(null,'',location.pathname+(ps.toString()?'?'+ps:''));
+}
+$('chips').addEventListener('click',function(e){
+  var x=e.target.closest('.x');if(x)toggle(x.getAttribute('data-c'));
+});
+$('pick-list').addEventListener('click',function(e){
+  var it=e.target.closest('.pick-item');if(!it||!it.getAttribute('data-c'))return;
+  if(it.classList.contains('dis'))return;toggle(it.getAttribute('data-c'));
+});
+$('cmp-search').addEventListener('input',renderPickList);
+$('cmp-mgr').addEventListener('change',renderPickList);
+$('cmp-type').addEventListener('change',renderPickList);
+
+/* ---------- ① 基本信息与区间收益 ---------- */
+function headRow(firstCol){
+  return '<thead><tr><th style="min-width:130px">'+firstCol+'</th>'+selProds().map(function(p,i){
+    var nm=esc(p.name||''),short=nm.length>12?nm.slice(0,12)+'…':nm;
+    return '<th title="'+nm+'"><span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+pal(i)+';margin-right:6px"></span><a href="/product/'+encodeURIComponent(p.code)+'">'+short+'</a></th>';
+  }).join('')+'</tr></thead><tbody>';
+}
+function renderPerf(){
+  var sel=selProds();
+  var h=headRow('指标');
+  function row(lb,fn){h+='<tr><td class="muted">'+lb+'</td>'+sel.map(function(p){return '<td class="num">'+fn(p)+'</td>';}).join('')+'</tr>';}
+  row('投管人',function(p){return p.mgr?'<a href="/manager/'+encodeURIComponent(p.mgr)+'">'+esc(p.mgr)+'</a>':'—';});
+  row('产品类型',function(p){return esc(p.type||'—');});
+  row('规模（亿元）',function(p){return p.sizeYi==null?'—':fnum(p.sizeYi);});
+  row('风格标签',function(p){return p.style?'<span class="tag tag-blue">'+esc(p.style)+'</span>':'—';});
+  row('招行产品池',function(p){return p.pool?'<span class="tag tag-gray">'+esc(p.pool)+'</span>':'—';});
+  PERIODS.forEach(function(pr){
+    var k=pr[0],lb=pr[1];
+    row(lb,function(p){
+      var d=(p.metrics[k]||{}).ret;
+      return fpct(d)+frank(p.ranks[k]);
+    });
+  });
+  $('t-perf').innerHTML=h+'</tbody>';
+  $('perf-asof').textContent=DATA.as_of?(' '+DATA.as_of+'；'):'';
+}
+
+/* ---------- ② 净值走势 ---------- */
+function renderNav(){
+  var sel=selProds();
+  $('nav-ranges').innerHTML=[['all','全部可比区间'],['1y','近1年'],['3y','近3年']].map(function(r){
+    return '<button class="rtab'+(navRange===r[0]?' on':'')+'" data-r="'+r[0]+'">'+r[1]+'</button>';
+  }).join('');
+  var box=$('nav-chart'),note=$('nav-note'),lg=$('nav-legend');
+  var needC=sel.map(function(p){return p.code;}).filter(function(c){return HEAVY[c]===undefined;});
+  if(needC.length){
+    lg.innerHTML='';note.textContent='';
+    box.innerHTML='<p class="muted">净值时序数据加载中…</p>';
+    loadHeavy(needC,renderNav);
+    return;
+  }
+  var withNav=sel.filter(function(p){return p.nav;});
+  lg.innerHTML='';note.textContent='';
+  if(!withNav.length){box.innerHTML='<p class="muted">所选产品均无净值序列数据</p>';return;}
+  var end=withNav.map(function(p){return p.nav.d[p.nav.d.length-1];}).sort()[0];
+  var cutoff=navRange==='all'?null:yearsAgo(end,navRange==='1y'?1:3);
+  // 网格取区间内点数最多的序列（iFinD 日频，日历一致）
+  var grid=null,gridN=-1;
+  withNav.forEach(function(p){
+    var d=p.nav.d,n=cutoff?d.filter(function(x){return x>=cutoff;}).length:d.length;
+    if(n>gridN){gridN=n;grid=p;}
+  });
+  var gd=grid.nav.d,i0=0;
+  if(cutoff){i0=gd.findIndex(function(x){return x>=cutoff;});if(i0<0)i0=0;}
+  var dates=gd.slice(i0);
+  // 最近前一交易日对齐（各产品净值频率不一：日频/周频混合）
+  var curs=withNav.map(function(p){return {d:p.nav.d,v:p.nav.v,j:0,last:null};});
+  var raw=withNav.map(function(){return [];});
+  for(var j=0;j<dates.length;j++){
+    for(var k=0;k<curs.length;k++){
+      var cu=curs[k];
+      while(cu.j<cu.d.length&&cu.d[cu.j]<=dates[j]){cu.last=cu.v[cu.j];cu.j++;}
+      raw[k].push(cu.j>0?cu.last:null);
+    }
+  }
+  // 锚点 = 全体均有值的第一个时点；无共同锚点时截取公共尾部
+  var ia=-1;
+  for(var t=0;t<dates.length;t++){
+    if(raw.every(function(r){return r[t]!=null;})){ia=t;break;}
+  }
+  var reb=raw.map(function(r,k){
+    if(ia>=0){var a=raw[k][ia];return r.map(function(v){return v==null?null:v/a*100;});}
+    var a=r.find(function(v){return v!=null;});
+    return a?r.map(function(v){return v==null?null:v/a*100;}):null;
+  });
+  if(ia<0){
+    var start=-1;
+    for(var u=dates.length-1;u>=0;u--){
+      if(raw.every(function(r){return r[u]!=null;}))start=u;else break;
+    }
+    if(start>0){
+      dates=dates.slice(start);
+      reb=reb.map(function(r){return r?r.slice(start):r;});
+      note.textContent='注：所选产品净值起点差异较大，仅展示共同可比区间（'+dates[0]+' 起）。';
+    }else{note.textContent='注：所选产品净值区间几乎不重叠，走势图仅供参考。';}
+  }
+  var vals=reb.filter(Boolean).reduce(function(a,r){return a.concat(r);},[]).filter(function(v){return v!=null;});
+  if(!vals.length){box.innerHTML='<p class="muted">区间内无净值数据</p>';return;}
+  var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);
+  var span=(hi-lo)||1;lo-=span*0.06;hi+=span*0.06;span=hi-lo;
+  var W=1010,H=300,padL=48,padR=160,padT=10,padB=24,pw=W-padL-padR,ph=H-padT-padB;
+  var parts=['<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'];
+  for(var g=1;g<4;g++){
+    var gy=padT+ph*g/4;
+    parts.push('<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="#e5e7eb"/>');
+    parts.push('<text x="4" y="'+(gy+4)+'" font-size="10" fill="#94a3b8">'+(hi-span*g/4).toFixed(0)+'</text>');
+  }
+  var n=dates.length;
+  reb.forEach(function(r,k){
+    if(!r)return;
+    var pts=[];
+    for(var i=0;i<n;i++){
+      var v=r[i];if(v==null)continue;
+      pts.push((padL+pw*i/Math.max(n-1,1)).toFixed(1)+','+(padT+ph*(1-(v-lo)/span)).toFixed(1));
+    }
+    parts.push('<polyline fill="none" stroke="'+pal(k)+'" stroke-width="1.8" points="'+pts.join(' ')+'"/>');
+  });
+  // 末端标签（防重叠）
+  var labels=reb.map(function(r,k){
+    if(!r)return null;
+    var v=r[n-1];if(v==null)return null;
+    return {k:k,y:padT+ph*(1-(v-lo)/span),txt:withNav[k].name+' '+((v-100)>=0?'+':'')+(v-100).toFixed(1)+'%'};
+  }).filter(Boolean).sort(function(a,b){return a.y-b.y;});
+  for(var a=1;a<labels.length;a++){
+    if(labels[a].y-labels[a-1].y<14)labels[a].y=labels[a-1].y+14;
+  }
+  labels.forEach(function(L){
+    parts.push('<text x="'+(W-padR+8)+'" y="'+(L.y+4)+'" font-size="11" fill="'+pal(L.k)+'">'+esc(L.txt)+'</text>');
+  });
+  parts.push('<text x="'+padL+'" y="'+(H-6)+'" font-size="10" fill="#94a3b8">'+dates[0]+'</text>');
+  parts.push('<text x="'+(W-padR)+'" y="'+(H-6)+'" font-size="10" fill="#94a3b8" text-anchor="end">'+dates[n-1]+'</text>');
+  parts.push('</svg>');
+  box.innerHTML=parts.join('');
+  // 悬停
+  var svg=box.querySelector('svg');
+  var hair=document.createElement('div');hair.className='ichair';
+  var tip=document.createElement('div');tip.className='itip';
+  box.appendChild(hair);box.appendChild(tip);
+  svg.addEventListener('pointermove',function(ev){
+    var r=svg.getBoundingClientRect();if(r.width<=0)return;
+    var fx=(ev.clientX-r.left)/r.width*W-padL;
+    var i=Math.round(fx/Math.max(pw,1)*(n-1));i=Math.max(0,Math.min(n-1,i));
+    var rows=reb.map(function(rr,k){
+      if(!rr||rr[i]==null)return '';
+      var c=rr[i];
+      return '<span class="sw" style="background:'+pal(k)+'"></span>'+esc(withNav[k].name)+' <b>'+(c-100>=0?'+':'')+(c-100).toFixed(1)+'%</b>';
+    }).filter(Boolean);
+    tip.innerHTML='<div class="d">'+dates[i]+'</div>'+rows.join('<br>');
+    tip.style.display='block';hair.style.display='block';
+    var xv=padL+pw*i/Math.max(n-1,1);
+    var sl=box.scrollLeft||0;
+    hair.style.left=(xv/W*r.width+sl)+'px';hair.style.height=r.height+'px';
+    var er=box.getBoundingClientRect();
+    var tx=ev.clientX-er.left+14+sl;
+    if(ev.clientX-er.left+220>er.width)tx=ev.clientX-er.left-230+sl;
+    tip.style.left=Math.max(0,tx)+'px';tip.style.top=Math.max(0,ev.clientY-er.top-10)+'px';
+  });
+  function navHide(){tip.style.display='none';hair.style.display='none';}
+  svg.addEventListener('pointerleave',navHide);
+  svg.addEventListener('pointercancel',navHide);
+  lg.innerHTML=reb.map(function(r,k){
+    if(!r||r[n-1]==null)return '';
+    var c=r[n-1];
+    return '<span class="li"><span class="dot" style="background:'+pal(k)+'"></span>'+esc(withNav[k].name)+' <b class="'+(c-100>=0?'pos':'neg')+'">'+(c-100>=0?'+':'')+(c-100).toFixed(1)+'%</b></span>';
+  }).join('');
+}
+
+/* ---------- ③ 风险收益指标 ---------- */
+function renderRisk(){
+  var sel=selProds();
+  $('risk-tabs').innerHTML=RISK_PERIODS.map(function(r){
+    return '<button class="rtab'+(riskP===r[0]?' on':'')+'" data-p="'+r[0]+'">'+r[1]+'</button>';
+  }).join('');
+  var ROWS=[['ret','区间收益',fpct],['ann','年化收益',fpct],['excess','年化超额（同类）',fpct],
+            ['vol','年化波动率',function(v){return fplain(v,2,'%');}],
+            ['mdd','最大回撤',function(v){return fplain(v,2,'%');}],
+            ['sharpe','夏普比率',function(v){return fplain(v,2);}],
+            ['calmar','卡玛比率',function(v){return fplain(v,2);}]];
+  var plabel=(RISK_PERIODS.find(function(r){return r[0]===riskP;})||['',''])[1];
+  var h=headRow(plabel);
+  ROWS.forEach(function(r){
+    h+='<tr><td class="muted">'+r[1]+'</td>'+sel.map(function(p){
+      var v=((p.metrics[riskP]||{})[r[0]]);
+      return '<td class="num">'+(v==null?'—':r[2](v,r[3]))+'</td>';
+    }).join('')+'</tr>';
+  });
+  $('t-risk').innerHTML=h+'</tbody>';
+}
+
+/* ---------- ④ 当下风格 ---------- */
+function renderStyle(){
+  var sel=selProds();
+  function gcell(v){
+    if(v==null)return '—';
+    var vv=Math.max(0,Math.min(100,v));
+    return fnum(v,1)+'%<span class="gbar"><i style="width:'+vv+'%"></i></span>';
+  }
+  var ROWS=[
+    ['报告风格标签',function(p){return p.style?'<span class="tag tag-blue">'+esc(p.style)+'</span>':'—';}],
+    ['风格回归定位',function(p){return p.reg&&p.reg.pos?'<span class="dv">'+esc(p.reg.pos)+'</span>':'—';}],
+    ['成长占比（最新回归）',function(p){return p.reg?gcell(p.reg.growth):'—';}],
+    ['成长占比同类分位',function(p){return p.reg&&p.reg.pctile!=null?'<span class="dv">'+fnum(p.reg.pctile,1)+'</span>':'—';}],
+    ['权益仓位（季报）',function(p){return p.eqRep!=null?fnum(p.eqRep,1)+'%':'—';}],
+    ['权益仓位（回归估计）',function(p){return p.reg&&p.reg.equity!=null?'<span class="dv">'+fnum(p.reg.equity,1)+'%</span>':'—';}],
+    ['前十大集中度',function(p){return p.conc!=null?fnum(p.conc,2)+'%':'—';}],
+    ['前十大加权 PE',function(p){return p.pe!=null?fnum(p.pe,1):'—';}],
+    ['前十大加权 PB',function(p){return p.pb!=null?fnum(p.pb,1):'—';}],
+  ];
+  var h=headRow('维度');
+  ROWS.forEach(function(r){
+    h+='<tr><td class="muted">'+r[0]+'</td>'+sel.map(function(p){return '<td class="num">'+r[1](p)+'</td>';}).join('')+'</tr>';
+  });
+  $('t-style').innerHTML=h+'</tbody>';
+}
+
+/* ---------- ⑤ 行业板块分布 ---------- */
+var SEC_COLORS=['#2563eb','#16a34a','#d97706','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#64748b','#ea580c'];
+function sectorsOf(p){
+  var acc={},sm=DATA.sector_map||{};
+  Object.keys(p.ind||{}).forEach(function(k){
+    var s=sm[k]||'其他';
+    acc[s]=(acc[s]||0)+(p.ind[k]||0);
+  });
+  return acc;
+}
+function renderIndustry(){
+  var hasAny=selProds().some(function(p){return Object.keys(p.ind||{}).length;});
+  var box=$('sec-bars');
+  if(!hasAny){box.innerHTML='<p class="muted">所选产品均无股票重仓行业数据</p>';$('t-ind').innerHTML='';return;}
+  var secMax={},secUnion={};
+  selProds().forEach(function(p){
+    var s=sectorsOf(p);
+    Object.keys(s).forEach(function(k){secUnion[k]=1;secMax[k]=Math.max(secMax[k]||0,s[k]);});
+  });
+  var secOrder=Object.keys(secUnion).sort(function(a,b){return (secMax[b]||0)-(secMax[a]||0);});
+  var secColor={};secOrder.forEach(function(k,i){secColor[k]=SEC_COLORS[i%SEC_COLORS.length];});
+  var barHtml=selProds().map(function(p,i){
+    var s=sectorsOf(p);
+    var tot=Object.keys(s).reduce(function(a,k){return a+s[k];},0);
+    var segs=secOrder.map(function(k){
+      if(!s[k])return '';
+      var w=tot>0?s[k]/tot*100:0;
+      return '<i style="width:'+w.toFixed(1)+'%;background:'+secColor[k]+'" title="'+esc(k)+' '+fnum(s[k],2)+'%"></i>';
+    }).join('');
+    return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">'
+      +'<span style="width:10px;height:10px;border-radius:3px;background:'+pal(i)+';flex:none"></span>'
+      +'<span style="width:200px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none">'+plink(p)+'</span>'
+      +'<span class="stkbar">'+segs+'</span></div>';
+  }).join('');
+  box.innerHTML=barHtml+'<div class="legend">'+secOrder.map(function(k,i){
+    return '<span class="li"><span class="dot" style="background:'+secColor[k]+'"></span>'+esc(k)+'</span>';
+  }).join('')+'</div>';
+  // 行业明细
+  var prods=selProds(),indMax={},indUnion={};
+  prods.forEach(function(p){Object.keys(p.ind||{}).forEach(function(k){indUnion[k]=1;indMax[k]=Math.max(indMax[k]||0,p.ind[k]);});});
+  var order=Object.keys(indUnion).sort(function(a,b){return indMax[b]-indMax[a];});
+  var top=order.slice(0,14),rest=order.slice(14);
+  var h='<thead><tr><th style="min-width:110px">申万一级行业</th>'+prods.map(function(p,i){
+    return '<th title="'+esc(p.name||'')+'"><span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+pal(i)+';margin-right:6px"></span>'+plink(p).replace('>'+esc(p.name)+'<','>'+(esc(p.name||'').length>12?esc(p.name||'').slice(0,12)+'…':esc(p.name||''))+'<')+'</th>';
+  }).join('')+'</tr></thead><tbody>';
+  var rowMax=Math.max.apply(null,top.map(function(k){return indMax[k];}).concat([1]));
+  top.forEach(function(k){
+    h+='<tr><td>'+esc(k)+'</td>'+prods.map(function(q){
+      var v=(q.ind||{})[k];
+      return '<td class="num">'+(v==null?'—':(fnum(v,2)+'%<span class="mini" style="width:'+Math.max(4,v/rowMax*60)+'px"></span>'))+'</td>';
+    }).join('')+'</tr>';
+  });
+  if(rest.length){
+    h+='<tr><td class="muted">其余 '+rest.length+' 个行业合计</td>'+prods.map(function(q){
+      var s=rest.reduce(function(a,k){return a+((q.ind||{})[k]||0);},0);
+      return '<td class="num">'+(s>0.005?fnum(s,2)+'%':'—')+'</td>';
+    }).join('')+'</tr>';
+  }
+  $('t-ind').innerHTML=h+'</tbody>';
+}
+
+/* ---------- ⑥ 前十大持仓异同 ---------- */
+function renderHoldings(){
+  var prods=selProds();
+  var map={};
+  prods.forEach(function(p){
+    (p.stocks||[]).forEach(function(s){
+      var key=s.code||s.n;
+      var r=map[key]=map[key]||{name:s.n,ind:s.ind,w:{},holders:0};
+      r.w[p.code]=s.w;r.holders++;
+    });
+  });
+  var hasAny=prods.some(function(p){return (p.stocks||[]).length;});
+  if(!hasAny){$('hold-sum').textContent='所选产品均无前十大股票持仓（可能为固定收益型）。';$('t-hold').innerHTML='';return;}
+  var rows=Object.keys(map).map(function(k){return map[k];});
+  function maxW(r){return Math.max.apply(null,Object.keys(r.w).map(function(k){return r.w[k]||0;}));}
+  rows.sort(function(a,b){return b.holders-a.holders||maxW(b)-maxW(a);});
+  var allN=prods.length;
+  var commonAll=rows.filter(function(r){return r.holders===allN;});
+  var pairs=[];
+  for(var i=0;i<prods.length;i++)for(var j=i+1;j<prods.length;j++){
+    var pi=prods[i],pj=prods[j];
+    var setJ={};(pj.stocks||[]).forEach(function(s){setJ[s.code||s.n]=1;});
+    var cnt=(pi.stocks||[]).filter(function(s){return setJ[s.code||s.n];}).length;
+    pairs.push(esc(pi.name)+' × '+esc(pj.name)+'：'+cnt+' 只');
+  }
+  $('hold-sum').innerHTML='共 '+rows.length+' 只不同重仓股；'
+    +(commonAll.length?('全部产品共同重仓 <b>'+commonAll.length+'</b> 只（'+commonAll.map(function(r){return esc(r.name);}).join('、')+'）。'):'无全部产品共同重仓股。')
+    +(pairs.length>1?' 两两重合：'+pairs.join('；')+'。':'');
+  var h='<thead><tr><th style="min-width:100px">股票</th><th>行业</th>'+prods.map(function(p,i){
+    return '<th title="'+esc(p.name||'')+'"><span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+pal(i)+';margin-right:6px"></span>'+plink(p).replace('>'+esc(p.name)+'<','>'+(esc(p.name||'').length>12?esc(p.name||'').slice(0,12)+'…':esc(p.name||''))+'<')+'</th>';
+  }).join('')+'</tr></thead><tbody>';
+  rows.forEach(function(r){
+    var hl=r.holders===allN&&allN>=2;
+    h+='<tr'+(hl?' class="hold-hl"':'')+'><td>'+esc(r.name)+(hl?' <span class="tag tag-amber">共同</span>':'')
+      +'</td><td class="muted">'+esc(r.ind)+'</td>'
+      +prods.map(function(p){
+        var v=r.w[p.code];
+        return '<td class="num">'+(v==null?'<span class="muted">—</span>':fnum(v,2)+'%')+'</td>';
+      }).join('')+'</tr>';
+  });
+  $('t-hold').innerHTML=h+'</tbody>';
+}
+
+/* ---------- 汇总 ---------- */
+function renderAll(){
+  var sel=selProds();
+  var ok=sel.length>=2;
+  $('cmp-body').style.display=ok?'':'none';
+  $('cmp-hint').style.display=ok?'none':'';
+  if(!ok)return;
+  renderPerf();renderNav();renderRisk();renderStyle();renderIndustry();renderHoldings();
+}
+
+$('nav-ranges').addEventListener('click',function(e){
+  var b=e.target.closest('.rtab');if(!b)return;navRange=b.getAttribute('data-r');renderNav();
+});
+$('risk-tabs').addEventListener('click',function(e){
+  var b=e.target.closest('.rtab');if(!b)return;riskP=b.getAttribute('data-p');renderRisk();
+});
+
+/* ================= 组合分析 ================= */
+var PF=[], pfW='ytd', pfScope='type', pfLtR='all', pfIndView='ind';
+var CAT_MAP={'股票型':'权益','混合型':'混合','固定收益型':'固收','货币型':'货币'};
+var CAT_ORDER=['权益','混合','固收','货币','其他','未匹配'];
+var CAT_COLORS={'权益':'#2563eb','混合':'#d97706','固收':'#16a34a','货币':'#7c3aed','其他':'#94a3b8','未匹配':'#dc2626'};
+var POOL_ORDER=['优选池','常规池','限投池','禁投池'];
+var RK_WINDOWS=[['ytd','今年以来'],['m6','近6个月'],['y1','近1年'],['y2','近2年'],['y3','近3年']];
+var rankCache={};
+
+function normCode(s){
+  return String(s==null?'':s).trim().toUpperCase()
+    .replace(/\.(YLJ|OF|CSI|SH|SZ|CGB|OFC)\s*$/i,'')
+    .replace(/[\s　]/g,'');
+}
+var codeIdx=null;
+function buildCodeIdx(){
+  codeIdx={};
+  Object.keys(DATA.products).forEach(function(c){
+    codeIdx[normCode(c)]=c;
+    var nm=DATA.products[c].name;
+    if(nm&&!codeIdx[nm])codeIdx[nm]=c;
+  });
+  Object.keys(DATA.alias||{}).forEach(function(pk){
+    var n=normCode(DATA.alias[pk]);
+    if(n&&codeIdx[n]===undefined)codeIdx[n]=pk;
+  });
+}
+function matchCode(raw){
+  var n=normCode(raw);
+  if(!n)return null;
+  if(codeIdx[n])return codeIdx[n];
+  if(codeIdx[String(raw).trim()])return codeIdx[String(raw).trim()];
+  var hits=Object.keys(codeIdx).filter(function(k){return k.indexOf(n)===0&&!/[\u4e00-\u9fff]/.test(k);});
+  if(hits.length===1)return codeIdx[hits[0]];
+  return null;
+}
+/* ---- 混合持仓匹配：养老金产品 → 公募基金/ETF → A股股票 ---- */
+var FUNDS=null,STOCKS=null,FBENCH=null,FUNDS_ERR=false,FUNDS_LOADING=false;
+function loadFundUniverse(){
+  if(FUNDS||FUNDS_LOADING)return;
+  FUNDS_LOADING=true;
+  fetchJson('/fund-universe.json',3,30000).then(function(d){
+    FUNDS_LOADING=false;
+    if(!d||!d.funds)return;
+    FUNDS=d.funds;STOCKS=d.stocks||{};FBENCH=d.csi800||{};
+    /* 旧组合数据 / 基金库加载前的未匹配行 重派生 */
+    var changed=false;
+    PF.forEach(function(x){
+      if(!x.kind){
+        var m=matchMember(x.code||x.raw);
+        if(m){x.kind=m.kind;x.code=m.code;x.raw=m.kind==='prod'?null:(x.raw||'');changed=true;}
+        else if(x.code){x.kind='prod';changed=true;}
+      }
+    });
+    if(changed)pfSave();
+    pfRenderAll();
+  }).catch(function(){
+    FUNDS_LOADING=false;FUNDS_ERR=true;
+    var lk=$('pf-lk');
+    if(lk)lk.innerHTML='<p class="muted">基金数据包加载失败（网络不稳定），请刷新重试</p>';
+  });
+}
+function matchMember(raw){
+  var p=matchCode(raw);
+  if(p)return {kind:'prod',code:p};
+  if(!FUNDS)return null;
+  var n=normCode(raw);
+  if(FUNDS[n])return {kind:FUNDS[n].kind==='ETF'?'etf':'fund',code:n};
+  var nm=String(raw==null?'':raw).trim();
+  if(nm){
+    for(var c in FUNDS){
+      if(FUNDS[c].name===nm)return {kind:FUNDS[c].kind==='ETF'?'etf':'fund',code:c};
+    }
+  }
+  if(/^\d{6}$/.test(n)&&STOCKS[n])return {kind:'stock',code:n};
+  return null;
+}
+var KIND_LABEL={'prod':'养老金产品','fund':'公募基金','etf':'ETF','stock':'A股'};
+function etfLabel(f){
+  if((f.hk_pct||0)>=50)return '港股ETF';
+  if((f.stock_pct||0)>0)return '股票ETF';
+  return f.cls==='reit'?'REITs ETF':(f.cls==='qdii'?'QDII/商品ETF':'债券/货币ETF');
+}
+var KIND_TAG={'prod':'tag-blue','fund':'tag-gray','etf':'tag-gray','stock':'tag-gray'};
+function pfSave(){try{localStorage.setItem('pf_v1',JSON.stringify(PF));}catch(e){}}
+function pfAdd(code,raw,w,kind){PF.push({code:code||null,raw:raw||'',w:(w==null?null:w),kind:kind||null});}
+function pfWsum(){return PF.reduce(function(a,x){return a+(+x.w||0);},0);}
+function pfNormWs(){
+  var s=pfWsum();
+  if(s<=0){var n=PF.length||1;return PF.map(function(){return 100/n;});}
+  return PF.map(function(x){return (+x.w||0)/s*100;});
+}
+function fillMissingWeights(){
+  /* 存在未指定权重的成员（新添加/导入时未填）→ 全员平均分配，保证合计=100%；
+     全部成员都有显式权重（如 Excel 上传）时保持原值 */
+  if(PF.some(function(x){return x.w==null;}))pfEvenize();
+  return false;
+}
+function pfEvenize(){
+  var n=PF.length;if(!n)return;
+  var w=Math.round(100/n*100)/100;
+  PF.forEach(function(x){x.w=w;});
+}
+function pfNormalize(){
+  /* 全部成员均填了权重且合计≠100%时，按占比等比缩放至100%；返回归一化前的合计（未执行返回 null） */
+  if(!PF.length||PF.some(function(x){return x.w==null;}))return null;
+  var s=pfWsum();
+  if(s<=0||Math.abs(s-100)<=0.01)return null;
+  PF.forEach(function(x){x.w=Math.round((+x.w||0)/s*100*100)/100;});
+  var d=Math.round((100-pfWsum())*100)/100;   /* 修正舍入残差，保证合计恰为100% */
+  if(Math.abs(d)>=0.01){
+    var big=PF.slice().sort(function(a,b){return (b.w||0)-(a.w||0);})[0];
+    big.w=Math.round(((big.w||0)+d)*100)/100;
+  }
+  return s;
+}
+function pfRenderAll(){
+  renderPFPickList();renderPFTable();renderPFCat();renderPFMatrix();renderPFRank();renderPFLook();
+}
+function pfXlsxOk(){if(typeof XLSX==='undefined'){$('pf-msg').textContent='Excel 组件未加载，请刷新重试';return false;}return true;}
+
+/* ---- 清单 ---- */
+var pfExpand=-1;
+function fundDetailHtml(f){
+  var inds=(f.inds||[]).map(function(x){return '<span class="ind-chip">'+esc(x[0])+' '+x[1]+'%</span>';}).join('');
+  var t10=(f.top10||[]).map(function(s,i){
+    return '<tr><td class="muted">'+(i+1)+'</td><td>'+esc(s[0])+'</td><td class="mono">'+esc(s[1])+'</td>'
+      +'<td class="num">'+s[2]+'%</td><td class="muted">'+esc(s[3]||'—')+'</td></tr>';}).join('');
+  var rk=f.rank||{},rt=f.rets||{};
+  function rc(lb){var r=rk[lb],v=rt[lb];return v==null?'—':(fplain2(v)+'%'+(r?' <span class="muted" style="font-size:11px">('+r[0]+'/'+r[1]+')</span>':''));}
+  function fplain2(v){return '<span class="'+(v>0?'pos':'neg')+'">'+(v>0?'+':'')+v.toFixed(2)+'</span>';}
+  return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px">'
+    +'<div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:6px">'
+    +'<div><span class="muted" style="font-size:12px">股票仓位(半年报)</span><br><b>'+(f.stock_pct==null?'—':f.stock_pct+'%')+'</b></div>'
+    +'<div><span class="muted" style="font-size:12px">风格(行业倾向)</span><br><b>'+esc(f.style||'—')+'</b></div>'
+    +'<div><span class="muted" style="font-size:12px">今年以来</span><br>'+rc('ytd')+'</div>'
+    +'<div><span class="muted" style="font-size:12px">近1年</span><br>'+rc('y1')+'</div>'
+    +'<div><span class="muted" style="font-size:12px">近3年</span><br>'+rc('y3')+'</div></div>'
+    +(inds?'<div style="margin:4px 0"><span class="muted" style="font-size:12px">行业分布（占净值%）：</span>'+inds+'</div>':'')
+    +(t10?'<table class="mtable"><thead><tr><th>#</th><th>重仓股</th><th>代码</th><th class="num">占净值%</th><th>行业</th></tr></thead><tbody>'+t10+'</tbody></table>':'')
+    +'<p class="muted" style="font-size:11px;margin:6px 0 0">行业/重仓来自2026半年报全量持仓；排名为本站基金宇宙（养老金产品持仓基金，'+(FUNDS?Object.keys(FUNDS).length:0)+'只）内同投资类型排名。</p></div>';
+}
+function renderPFTable(){
+  var h='<thead><tr><th>状态</th><th>代码</th><th>名称</th><th>资产类型</th><th>类型</th><th>管理人/行业</th><th class="num">权重%</th><th class="num">近1年收益</th><th class="num">近3年收益</th><th></th></tr></thead><tbody>';
+  /* 显示按权重降序（空权重/未匹配排最后），PF 数组顺序不变——
+     data-i 仍指向原始下标，保证权重输入、删除、展开的行定位不错位 */
+  var order=PF.map(function(x,i){return {x:x,i:i,w:(x.w==null||isNaN(+x.w))?-1:+x.w};});
+  order.sort(function(a,b){return b.w-a.w;});
+  order.forEach(function(ent){
+    var x=ent.x,i=ent.i;
+    var kind=x.kind||'prod';
+    var p=kind==='prod'&&x.code?DATA.products[x.code]:null;
+    if(kind==='prod'&&p){
+      var ret=(p.metrics.y1||{}).ret,ret3=(p.metrics.y3||{}).ret;
+      h+='<tr><td><span class="tag tag-green">已匹配</span></td>'
+        +'<td class="mono">'+esc(p.code)+'</td><td>'+plink(p)+'</td>'
+        +'<td>养老金产品</td><td>'+esc(p.type||'—')+'</td><td class="muted">'+esc(p.mgr||'—')+'</td>'
+        +'<td class="num"><input class="winput" data-i="'+i+'" value="'+(x.w==null?'':x.w)+'"></td>'
+        +'<td class="num">'+(ret==null?'<span class="muted">—</span>':fpct(ret)+frank(p.ranks&&p.ranks.y1))+'</td>'
+        +'<td class="num">'+(ret3==null?'<span class="muted">—</span>':fpct(ret3)+frank(p.ranks&&p.ranks.y3))+'</td>'
+        +'<td><span class="row-del" data-i="'+i+'" title="删除">✕</span></td></tr>';
+    }else if((kind==='fund'||kind==='etf')&&x.code&&FUNDS&&FUNDS[x.code]){
+      var f=FUNDS[x.code];
+      var ret=(f.rets||{}).y1,rk=(f.rank||{}).y1,ret3=(f.rets||{}).y3,rk3=(f.rank||{}).y3;
+      h+='<tr'+(pfExpand===i?' style="background:#f0f7ff"':'')+'><td><span class="tag tag-green">已匹配</span></td>'
+        +'<td class="mono">'+esc(x.code)+'</td>'
+        +'<td><a href="javascript:void 0" class="fund-x" data-i="'+i+'" style="text-decoration:underline dotted">'+esc(f.name||x.raw)+'</a></td>'
+        +'<td>'+(kind==='etf'?'ETF':'公募基金')+'</td><td>'+esc(f.type||'—')+'</td>'
+        +'<td class="muted">'+(kind==='etf'?etfLabel(f):esc(f.mgr||'—')+(f.stock_pct!=null?' · 股票'+f.stock_pct+'%':''))+'</td>'
+        +'<td class="num"><input class="winput" data-i="'+i+'" value="'+(x.w==null?'':x.w)+'"></td>'
+        +'<td class="num">'+(ret==null?'<span class="muted">—</span>':fplain(ret)+'%'+(rk?' <span class="muted" style="font-size:11px">('+rk[0]+'/'+rk[1]+')</span>':''))+'</td>'
+        +'<td class="num">'+(ret3==null?'<span class="muted">—</span>':fplain(ret3)+'%'+(rk3?' <span class="muted" style="font-size:11px">('+rk3[0]+'/'+rk3[1]+')</span>':''))+'</td>'
+        +'<td><span class="row-del" data-i="'+i+'" title="删除">✕</span></td></tr>';
+      if(pfExpand===i)h+='<tr><td colspan="10" style="background:#f8fafc;padding:6px 12px">'+fundDetailHtml(f)+'</td></tr>';
+    }else if(kind==='stock'&&x.code&&STOCKS&&STOCKS[x.code]){
+      var st=STOCKS[x.code];
+      h+='<tr><td><span class="tag tag-green">已匹配</span></td>'
+        +'<td class="mono">'+esc(x.code)+'</td><td>'+esc(st[0]||x.raw)+'</td>'
+        +'<td>A股</td><td>直投股票</td><td class="muted">'+esc(st[2]||'—')+' · '+esc(st[1])+'</td>'
+        +'<td class="num"><input class="winput" data-i="'+i+'" value="'+(x.w==null?'':x.w)+'"></td>'
+        +'<td class="num muted">—</td>'
+        +'<td class="num muted">—</td>'
+        +'<td><span class="row-del" data-i="'+i+'" title="删除">✕</span></td></tr>';
+    }else{
+      var m=matchMember(x.code||x.raw);
+      if(m){x.kind=m.kind;x.code=m.code;renderPFTable();return;}
+      h+='<tr class="bad-row"><td><span class="tag tag-red">未匹配</span></td>'
+        +'<td class="mono">'+esc(x.raw||x.code||'—')+'</td><td class="muted">未能匹配站内产品/基金/股票'+(FUNDS?'':'（基金库加载中…）')+'</td>'
+        +'<td>—</td><td>—</td><td>—</td>'
+        +'<td class="num"><input class="winput" data-i="'+i+'" value="'+(x.w==null?'':x.w)+'"></td>'
+        +'<td class="num muted">—</td>'
+        +'<td class="num muted">—</td>'
+        +'<td><span class="row-del" data-i="'+i+'" title="删除">✕</span></td></tr>';
+    }
+  });
+  h+='</tbody>';
+  $('pf-table').innerHTML=PF.length?h:'<tbody><tr><td class="muted">组合为空：通过上方搜索添加、粘贴代码或上传 Excel 构建（支持养老金产品 / 公募基金 / ETF / A股代码混合）</td></tr></tbody>';
+  var s=pfWsum();
+  $('pf-sum').textContent=PF.length?('共 '+PF.length+' 条 · 权重合计 '+Math.round(s*100)/100+'%'):'组合为空';
+  var notes=[];
+  if(PF.length&&Math.abs(s-100)>0.01)notes.push('权重合计为 '+ (Math.round(s*100)/100) +'%，各分析卡片已按占比自动归一计算；点「按占比归一化」可固化到清单');
+  var nm=PF.filter(function(x){return !x.code;}).length;
+  if(nm)notes.push(nm+' 条未匹配（红底行），不参与统计');
+  $('pf-note').innerHTML=notes.join('；')||'增删改：行尾 ✕ 删除、直接改权重、上方搜索 / 粘贴 / 上传新增（支持混合持仓）。基金行点击名称展开行业/重仓/排名。养老金产品排名=站内同类型排名，公募基金排名=本站基金宇宙同投资类型排名。组合自动保存在本机浏览器。';
+}
+
+/* ---- 类型分布 ---- */
+function pfCatOf(p){return p? (CAT_MAP[p.type]||'其他') : '未匹配';}
+function pfCatOfMember(x,i){
+  var kind=x.kind||'prod';
+  if(kind==='prod'){var p=x.code?DATA.products[x.code]:null;return p?pfCatOf(p):'未匹配';}
+  return KIND_LABEL[kind]||'其他';
+}
+function renderPFCat(){
+  var ws=pfNormWs();
+  var acc={},cnt={};
+  PF.forEach(function(x,i){
+    var c=pfCatOfMember(x,i);
+    acc[c]=(acc[c]||0)+ws[i];cnt[c]=(cnt[c]||0)+1;
+  });
+  var all=CAT_ORDER.concat(['A股','公募基金','ETF']);
+  var order=all.filter(function(c){return acc[c];});
+  var segs=order.map(function(c){
+    return '<i style="width:'+acc[c].toFixed(1)+'%;background:'+(CAT_COLORS[c]||'#64748b')+'" title="'+esc(c)+' '+acc[c].toFixed(1)+'%"></i>';
+  }).join('');
+  var h='<div class="lt-row"><span class="lb">组合权重分布</span><span class="pf-stackbar">'+segs+'</span></div>';
+  h+='<div class="pf-legend">'+order.map(function(c){
+    return '<span class="li"><span class="dot" style="background:'+(CAT_COLORS[c]||'#64748b')+'"></span>'+esc(c)
+      +' <b>'+acc[c].toFixed(1)+'%</b><span class="muted">（'+cnt[c]+' 只）</span></span>';
+  }).join('')+'</div>';
+  $('pf-cat').innerHTML=h;
+}
+
+/* ---- 类型 × 评级矩阵 ---- */
+function renderPFMatrix(){
+  var ws=pfNormWs();
+  var acc={},cnt={},cats=[],pools=[];
+  PF.forEach(function(x,i){
+    var p=x.code?DATA.products[x.code]:null;
+    if(!p)return;
+    var c=CAT_MAP[p.type]||'其他',pl=p.pool||'无评级';
+    if(cats.indexOf(c)<0)cats.push(c);
+    if(pools.indexOf(pl)<0)pools.push(pl);
+    var k=pl+'|'+c;
+    acc[k]=(acc[k]||0)+ws[i];cnt[k]=(cnt[k]||0)+1;
+  });
+  if(!pools.length){$('pf-matrix').innerHTML='<tbody><tr><td class="muted">无已匹配产品</td></tr></tbody>';return;}
+  cats=CAT_ORDER.filter(function(c){return cats.indexOf(c)>=0;});
+  pools.sort(function(a,b){
+    var ia=POOL_ORDER.indexOf(a),ib=POOL_ORDER.indexOf(b);
+    return (ia<0?9:ia)-(ib<0?9:ib)||a.localeCompare(b);
+  });
+  var h='<thead><tr><th>池评级 \\ 类型</th>'+cats.map(function(c){return '<th class="num">'+esc(c)+'</th>';}).join('')+'<th class="num">合计</th></tr></thead><tbody>';
+  pools.forEach(function(pl){
+    var rt=0;
+    h+='<tr><td>'+(pl==='无评级'?'<span class="muted">无评级</span>':esc(pl))+'</td>'
+      +cats.map(function(c){
+        var v=acc[pl+'|'+c]||0;rt+=v;
+        return '<td class="num">'+(v>0.001?(v.toFixed(1)+'% <span class="muted" style="font-size:11px">('+cnt[pl+'|'+c]+'只)</span>'):'<span class="muted">—</span>')+'</td>';
+      }).join('')
+      +'<td class="num" style="font-weight:600">'+rt.toFixed(1)+'%</td></tr>';
+  });
+  h+='<tr><td style="font-weight:600">合计</td>'+cats.map(function(c){
+    var t=pools.reduce(function(a,pl){return a+(acc[pl+'|'+c]||0);},0);
+    return '<td class="num" style="font-weight:600">'+t.toFixed(1)+'%</td>';
+  }).join('')+'<td class="num" style="font-weight:600">100%</td></tr>';
+  $('pf-matrix').innerHTML=h+'</tbody>';
+}
+
+/* ---- 收益排名 ---- */
+function rankIndex(w,scope){
+  var key=w+'|'+scope;
+  if(rankCache[key])return rankCache[key];
+  var groups={};
+  Object.keys(DATA.products).forEach(function(c){
+    var p=DATA.products[c];
+    var r=(p.metrics[w]||{}).ret;
+    if(r==null)return;
+    var g=scope==='mgr'?(p.mgr||'—'):p.type;
+    (groups[g]=groups[g]||[]).push([c,r]);
+  });
+  var out={};
+  Object.keys(groups).forEach(function(g){
+    var arr=groups[g].slice().sort(function(a,b){return b[1]-a[1];});
+    arr.forEach(function(x,i){out[x[0]]=[i+1,arr.length];});
+  });
+  rankCache[key]=out;
+  return out;
+}
+function renderPFRank(){
+  $('pf-rk-tabs').innerHTML=RK_WINDOWS.map(function(r){
+    return '<button class="rtab'+(pfW===r[0]?' on':'')+'" data-w="'+r[0]+'">'+r[1]+'</button>';}).join('');
+  $('pf-rk-scope').innerHTML=[['type','同类排名'],['mgr','同投管人旗下排名']].map(function(r){
+    return '<button class="rtab'+(pfScope===r[0]?' on':'')+'" data-s="'+r[0]+'">'+r[1]+'</button>';}).join('');
+  var idx=rankIndex(pfW,pfScope);
+  var ws=pfNormWs();
+  var h='<thead><tr><th>产品</th><th class="num">权重%</th><th>资产类型</th><th>类型</th><th>管理人</th><th class="num">区间收益</th><th class="num">排名</th><th class="num">分位</th></tr></thead><tbody>';
+  var n=0;
+  PF.forEach(function(x,i){
+    var kind=x.kind||'prod';
+    var ret=null,r=null,nm=null,typ='—',mgr='—',klb=KIND_LABEL[kind]||kind;
+    if(kind==='prod'){
+      var p=x.code?DATA.products[x.code]:null;
+      if(!p)return;
+      ret=(p.metrics[pfW]||{}).ret;
+      r=idx[p.code];
+      nm=plink(p);typ=p.type||'—';mgr=p.mgr||'—';
+      klb='养老金产品';
+    }else if((kind==='fund'||kind==='etf')&&x.code&&FUNDS&&FUNDS[x.code]){
+      /* 基金/ETF：收益率用 f.rets，排名用基金宇宙数据包预计算的同投资类型排名（f.rank），
+         与养老金产品的 rankIndex 口径不同、互不混排 */
+      var f=FUNDS[x.code];
+      ret=(f.rets||{})[pfW];
+      var rk=(f.rank||{})[pfW];if(rk)r=rk;
+      nm='<a href="javascript:void 0" class="fund-x" data-i="'+i+'">'+esc(f.name||x.raw)+'</a>';
+      typ=f.type||'—';mgr=f.mgr||'—';
+    }else return;   /* A股直投无历史收益序列，跳过；未匹配行跳过 */
+    n++;
+    var cls='';
+    if(r){var q=r[0]/r[1];if(q<=0.2)cls='rk-top';else if(q>0.8)cls='rk-bottom';}
+    h+='<tr'+(cls?' class="'+cls+'"':'')+'><td>'+nm+'</td>'
+      +'<td class="num">'+fnum(ws[i])+'</td><td>'+esc(klb)+'</td><td>'+esc(typ)+'</td><td class="muted">'+esc(mgr)+'</td>'
+      +'<td class="num">'+(ret==null?'<span class="muted">无数据</span>':fpct(ret))+'</td>'
+      +'<td class="num">'+(r?r[0]+' / '+r[1]:'<span class="muted">—</span>')+'</td>'
+      +'<td class="num">'+(r?Math.round(r[0]/r[1]*100)+'%':'—')+'</td></tr>';
+  });
+  $('pf-rank').innerHTML=n?h+'</tbody>':'<thead><tr><th>组合为空或成员均无收益数据</th></tr></thead>';
+}
+
+/* ---- 5. 混合持仓穿透（股票/基金/ETF/养老金产品） ---- */
+function renderPFLook(){
+  var box=$('pf-lk');
+  if(!box)return;
+  if(!PF.length){box.innerHTML='<p class="muted">组合为空</p>';return;}
+  if(!FUNDS){box.innerHTML='<p class="muted">'+(FUNDS_ERR?'基金数据包加载失败，请刷新重试':'基金数据包加载中…')+'</p>';return;}
+  var ws=pfNormWs();
+  var eqA=0,eqHk=0,totW=0;
+  var sec={};        // 板块 → 占组合净值%
+  var contrib=[];    // {name, w, eq, kind}
+  var unpen=[];      // 未穿透明细 {nm, kind, w, eq(占净值%), reason}
+  PF.forEach(function(x,i){
+    var w=ws[i],kind=x.kind||'prod';
+    var eq=null,hk=0,sc=null,nm=x.raw||x.code;
+    if(kind==='prod'){
+      var p=x.code?DATA.products[x.code]:null;
+      if(!p)return;
+      nm=p.name;
+      eq=(p.reg&&p.reg.equity!=null)?p.reg.equity:p.eqRep;
+      eq=eq==null?0:Math.max(0,Math.min(100,eq));
+      sc=p.psec||null;   // {板块: 占净值%}
+    }else if(kind==='fund'&&FUNDS[x.code]){
+      var f=FUNDS[x.code];nm=f.name||nm;
+      eq=Math.max(0,Math.min(100,f.stock_pct||0));
+      sc=f.secs;         // {板块: 占股票部分%}
+    }else if(kind==='etf'&&FUNDS[x.code]){
+      var e=FUNDS[x.code];nm=e.name||nm;
+      eq=e.stock_pct||0;hk=(e.hk_pct||0)*w/100;
+      sc=e.secs;
+    }else if(kind==='stock'&&STOCKS[x.code]){
+      nm=STOCKS[x.code][0]||nm;
+      eq=100;sc={};
+      sc[STOCKS[x.code][1]]=100;
+    }else return;
+    totW+=w;
+    eqA+=w*eq/100;
+    eqHk+=hk;
+    contrib.push({nm:nm,w:w,eq:round2(w*eq/100),kind:KIND_LABEL[kind]||kind});
+    /* 未穿透判定：有权益仓位 eq>0 但板块暴露 sc 为空（Object.keys 为 0）。
+       A股直投 sc 恒为单行业映射、必穿透，不会进入此分支 */
+    var hasSec=sc&&Object.keys(sc).length>0;
+    if(eq>0&&!hasSec){
+      var reason;
+      if(kind==='prod')reason='缺少回归板块暴露测算（未纳入滚动回归样本或回归不收敛）';
+      else if(kind==='fund')reason='缺少半年报全量持仓行业数据（新基金或持仓未披露）';
+      else if(kind==='etf')reason='指数成分/主题板块无法映射（宽基/跨境或映射表缺失）';
+      else reason='无板块结构数据';
+      unpen.push({nm:nm,kind:KIND_LABEL[kind]||kind,w:w,eq:round2(w*eq/100),reason:reason});
+    }
+    if(hasSec){
+      for(var s in sc)sec[s]=(sec[s]||0)+w*(eq/100)*(sc[s]||0)/100;
+    }
+  });
+  if(!totW){box.innerHTML='<p class="muted">无有效成员</p>';return;}
+  var secSum=0;for(var s in sec)secSum+=sec[s];
+  var h='<div style="display:flex;gap:28px;flex-wrap:wrap;margin-bottom:10px">'
+    +'<div><div class="muted" style="font-size:12px">穿透权益仓位</div><div class="big-kpi">'+round2(eqA)+'%</div></div>'
+    +'<div><div class="muted" style="font-size:12px">其中港股敞口</div><div class="big-kpi">'+round2(eqHk)+'%</div></div>'
+    +'<div><div class="muted" style="font-size:12px">未穿透权益</div><div class="big-kpi">'+round2(Math.max(0,eqA-secSum))+'%</div></div></div>';
+  h+='<table class="mtable"><thead><tr><th>板块</th><th class="num">组合（占已穿透权益）</th><th class="num">中证800</th><th class="num">超低配(pp)</th></tr></thead><tbody>';
+  var keys=['TMT','制造','周期','金融地产','消费','医药','公用事业','综合'];
+  keys.forEach(function(s){
+    /* 分母取已穿透板块合计 secSum（≠ eqA）：板块占比是"已穿透 A 股权益"内的结构分布，
+       应归一合计 100%；未穿透权益已单列展示，不计入分母 */
+    var v=secSum>0?((sec[s]||0)/secSum*100):0;
+    var b=(FBENCH&&FBENCH[s])||0;
+    var d=v-b;
+    h+='<tr><td>'+esc(s)+'</td><td class="num">'+round2(v)+'%</td><td class="num muted">'+round2(b)+'%</td>'
+      +'<td class="num">'+(d>0.05?'<span class="pos">+'+d.toFixed(1)+'</span>':(d<-0.05?'<span class="neg">'+d.toFixed(1)+'</span>':'<span class="muted">0</span>'))+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  /* ---- 未穿透明细：列出有权益仓位但拿不到板块结构的资产及原因 ---- */
+  if(unpen.length){
+    unpen.sort(function(a,b){return b.eq-a.eq;});
+    h+='<div class="muted" style="font-size:12px;margin:10px 0 4px">未穿透资产明细（占组合净值 '+round2(Math.max(0,eqA-secSum))+'%）</div>'
+      +'<table class="mtable"><thead><tr><th>资产</th><th>类型</th><th class="num">权重%</th><th class="num">未穿透权益%</th><th>原因</th></tr></thead><tbody>';
+    unpen.forEach(function(u){
+      h+='<tr><td>'+esc(u.nm.length>22?u.nm.slice(0,22)+'…':u.nm)+'</td><td class="muted">'+esc(u.kind)+'</td>'
+        +'<td class="num muted">'+round2(u.w)+'%</td><td class="num"><b>'+round2(u.eq)+'%</b></td>'
+        +'<td class="muted" style="font-size:11px">'+esc(u.reason)+'</td></tr>';
+    });
+    h+='</tbody></table>';
+  }
+  contrib.sort(function(a,b){return b.eq-a.eq;});
+  h+='<div class="muted" style="font-size:12px;margin:10px 0 4px">成员权益贡献（占组合净值%）</div><table class="mtable"><tbody>';
+  contrib.slice(0,12).forEach(function(c){
+    h+='<tr><td>'+esc(c.nm.length>26?c.nm.slice(0,26)+'…':c.nm)+'</td><td class="muted">'+esc(c.kind)+'</td>'
+      +'<td class="num muted">'+round2(c.w)+'%</td><td class="num"><b>'+round2(c.eq)+'%</b></td></tr>';
+  });
+  h+='</tbody></table>';
+  h+='<p class="muted" style="font-size:11px;margin:6px 0 0">口径：养老金产品=回归权益仓位×回归板块暴露；公募基金=半年报股票仓位×全量持仓行业；ETF=指数成分/主题板块映射；股票=100%×行业。港股单列不计入与中证800对比；债券/货币类不计权益。板块绝对水平为模型测算，趋势参考为主。</p>';
+  box.innerHTML=h;
+}
+function round2(v){return v==null?'—':Math.round(v*100)/100;}
+
+/* ---- 选品 / 导入 / 导出 ---- */
+function renderPFPickList(){
+  var q=($('pf-search').value||'').trim().toLowerCase();
+  var mgr=$('pf-mgr').value||'',type=$('pf-type').value||'';
+  var rows=allList.filter(function(p){
+    if(mgr&&p.mgr!==mgr)return false;
+    if(type&&p.type!==type)return false;
+    if(!q)return true;
+    return ((p.name||'')+(p.code||'')+(p.style||'')).toLowerCase().indexOf(q)>=0;
+  });
+  var inPf={};
+  PF.forEach(function(x){if(x.code)inPf[x.code]=1;});
+  var html=rows.slice(0,80).map(function(p){
+    var on=!!inPf[p.code];
+    return '<div class="pick-item'+(on?' on':'')+'" data-c="'+esc(p.code)+'">'
+      +'<span class="pi-name">'+esc(p.name)+'</span>'
+      +'<span class="mono pi-meta">'+esc(p.code||'')+'</span>'
+      +'<span class="pi-meta">'+esc(p.mgr||'')+' · '+esc(p.type||'—')+(p.pool?' · '+esc(p.pool):'')+'</span>'
+      +'<span class="pi-size">'+(on?'已在组合':'点击加入')+'</span></div>';
+  }).join('');
+  $('pf-matched').textContent='匹配 '+rows.length+' 只';
+  $('pf-list').innerHTML=(html||'<div class="pick-item"><span class="muted">无匹配产品</span></div>')
+    +(rows.length>80?'<div class="pick-item"><span class="muted">仅显示前 80 条，请用筛选缩小范围</span></div>':'');
+}
+function pfWorkbook(rows){
+  var ws=XLSX.utils.aoa_to_sheet([['产品代码','产品名称','权重（%）']].concat(rows));
+  var wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'组合');
+  return wb;
+}
+function colFind(headers,patterns){
+  for(var j=0;j<headers.length;j++){
+    var h=String(headers[j]==null?'':headers[j]).toLowerCase();
+    for(var k=0;k<patterns.length;k++)if(h.indexOf(patterns[k])>=0)return j;
+  }
+  return -1;
+}
+function handleWorkbook(data){
+  try{
+    var wb=XLSX.read(data,{type:'array'});
+    var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    if(!rows.length){$('pf-msg').textContent='文件为空';return;}
+    var hi=-1,cCol=0,nCol=1,wCol=2;
+    for(var i=0;i<Math.min(5,rows.length);i++){
+      var row=rows[i].map(function(c){return String(c==null?'':c).toLowerCase();});
+      var ci=colFind(row,['代码','code']);
+      if(ci>=0){hi=i;cCol=ci;nCol=colFind(row,['名称','name']);wCol=colFind(row,['权重','比例','weight','配置']);break;}
+    }
+    var start=hi>=0?hi+1:0;
+    if(hi<0){wCol=rows[0].length>=3?2:1;nCol=rows[0].length>=3?1:-1;}
+    var added=0,matched=0,unm=[],dups=0,seen={};
+    for(var r=start;r<rows.length;r++){
+      var cells=rows[r];
+      var rawC=cells[cCol];
+      if(rawC===''||rawC==null)continue;
+      if(String(rawC).trim()==='产品代码')continue;
+      var w=wCol>=0?parseFloat(String(cells[wCol]).replace('%','').trim()):NaN;
+      var mm=matchMember(rawC);
+      var code=mm?mm.code:null;
+      var key=code||normCode(rawC);
+      if(seen[key]){dups++;continue;}
+      seen[key]=1;
+      if(code&&PF.some(function(x){return x.code===code;})){dups++;continue;}
+      if(code){pfAdd(code,null,isNaN(w)?null:w,mm.kind);matched++;}
+      else{pfAdd(null,String(rawC),isNaN(w)?null:w);unm.push(String(rawC).trim());}
+      added++;
+    }
+    if(!added){$('pf-msg').textContent='未解析到有效数据行（需包含产品代码列）';return;}
+    fillMissingWeights();
+    var origW=pfNormalize();
+    pfSave();pfRenderAll();
+    $('pf-msg').textContent='导入 '+added+' 行：匹配 '+matched+'，未匹配 '+unm.length
+      +(unm.length?('（'+unm.slice(0,6).join('、')+(unm.length>6?' 等':'')+'）'):'')
+      +(dups?('；重复跳过 '+dups):'')
+      +(origW!=null?('；权重已按占比归一化（原合计 '+Math.round(origW*100)/100+'% → 100%）'):'');
+  }catch(err){$('pf-msg').textContent='解析失败：'+err.message;}
+}
+
+/* ---- 事件绑定 ---- */
+$('pf-search').addEventListener('input',renderPFPickList);
+$('pf-mgr').addEventListener('change',renderPFPickList);
+$('pf-type').addEventListener('change',renderPFPickList);
+$('pf-list').addEventListener('click',function(e){
+  var it=e.target.closest('.pick-item');if(!it||!it.getAttribute('data-c'))return;
+  var c=it.getAttribute('data-c');
+  if(PF.some(function(x){return x.code===c;}))return;
+  pfAdd(c,null,null,'prod');fillMissingWeights();pfSave();pfRenderAll();
+});
+$('pf-table').addEventListener('change',function(e){
+  if(!e.target.classList.contains('winput'))return;
+  var i=+e.target.getAttribute('data-i');
+  var v=parseFloat(e.target.value);
+  PF[i].w=isNaN(v)?0:v;pfSave();pfRenderAll();
+});
+$('pf-table').addEventListener('click',function(e){
+  var d=e.target.closest('.row-del');
+  if(d){PF.splice(+d.getAttribute('data-i'),1);pfExpand=-1;pfSave();pfRenderAll();return;}
+  var fx=e.target.closest('.fund-x');
+  if(fx){var i=+fx.getAttribute('data-i');pfExpand=(pfExpand===i?-1:i);renderPFTable();}
+});
+$('pf-upload-btn').addEventListener('click',function(){$('pf-file').click();});
+$('pf-file').addEventListener('change',function(ev){
+  var f=ev.target.files[0];ev.target.value='';
+  if(!f||!pfXlsxOk())return;
+  var fr=new FileReader();
+  fr.onload=function(e){handleWorkbook(new Uint8Array(e.target.result));};
+  fr.readAsArrayBuffer(f);
+});
+$('pf-sample').addEventListener('click',function(){
+  if(!pfXlsxOk())return;
+  var rows=[
+    ['PAB011',DATA.products['PAB011']?DATA.products['PAB011'].name:'',40],
+    ['05A002',DATA.products['05A002']?DATA.products['05A002'].name:'',25],
+    ['000006','西部利得量化成长混合A',10],
+    ['510300','沪深300ETF',15],
+    ['600036','招商银行',10]
+  ];
+  XLSX.writeFile(pfWorkbook(rows),'组合样本.xlsx');
+});
+$('pf-export').addEventListener('click',function(){
+  if(!PF.length){$('pf-msg').textContent='组合为空';return;}
+  if(!pfXlsxOk())return;
+  var rows=PF.map(function(x){
+    var p=x.code?DATA.products[x.code]:null;
+    return [x.code||x.raw,p?p.name:'',x.w==null?'':x.w];
+  });
+  XLSX.writeFile(pfWorkbook(rows),'我的组合.xlsx');
+});
+$('pf-paste-btn').addEventListener('click',function(){
+  var ta=$('pf-paste');
+  if(ta.style.display==='none'){ta.style.display='';ta.focus();this.textContent='确认添加以上代码';return;}
+  var lines=ta.value.split(/\n+/).map(function(l){return l.trim();}).filter(Boolean);
+  var added=0,dups=0,origW=null;
+  lines.forEach(function(l){
+    var m=l.match(/^(\S+)(?:[\s,，:：]+(\d+(?:\.\d+)?))?$/);
+    if(!m)return;
+    var mm=matchMember(m[1]);
+    var code=mm?mm.code:null;
+    var w=m[2]!=null?+m[2]:null;
+    if(code&&PF.some(function(x){return x.code===code;})){dups++;return;}
+    pfAdd(code,null,w,mm?mm.kind:null);added++;
+  });
+  if(added){fillMissingWeights();origW=pfNormalize();pfSave();pfRenderAll();}
+  $('pf-msg').textContent='新增 '+added+' 条'+(dups?('，重复跳过 '+dups):'')
+    +(origW!=null?('；权重已按占比归一化（原合计 '+Math.round(origW*100)/100+'% → 100%）'):'');
+  ta.value='';ta.style.display='none';this.textContent='粘贴代码批量添加';
+});
+$('pf-evenize').addEventListener('click',function(){pfEvenize();pfSave();pfRenderAll();});
+$('pf-normalize').addEventListener('click',function(){
+  var o=pfNormalize();
+  pfSave();pfRenderAll();
+  $('pf-msg').textContent=o!=null?('已按占比归一化：原合计 '+Math.round(o*100)/100+'% → 100%')
+    :(PF.some(function(x){return x.w==null;})?'存在未填权重的成员，请先补全或点「权重平均分配」':'权重合计已为 100%，无需归一化');
+});
+$('pf-clear').addEventListener('click',function(){
+  if(!PF.length)return;
+  if(confirm('确定清空当前组合？')){PF=[];pfSave();pfRenderAll();}
+});
+$('pf-rk-tabs').addEventListener('click',function(e){
+  var b=e.target.closest('.rtab');if(!b)return;pfW=b.getAttribute('data-w');renderPFRank();
+});
+$('pf-rk-scope').addEventListener('click',function(e){
+  var b=e.target.closest('.rtab');if(!b)return;pfScope=b.getAttribute('data-s');renderPFRank();
+});
+
+/* ---- 视图切换 ---- */
+function pfInit(){
+  buildCodeIdx();
+  var mgrCnt={},typeCnt={};
+  allList.forEach(function(p){
+    if(p.mgr)mgrCnt[p.mgr]=(mgrCnt[p.mgr]||0)+1;
+    if(p.type)typeCnt[p.type]=(typeCnt[p.type]||0)+1;
+  });
+  fillSel('pf-mgr',mgrCnt,'全部投管人');
+  fillSel('pf-type',typeCnt,'全部类型');
+  try{
+    var s=localStorage.getItem('pf_v1');
+    if(s){var a=JSON.parse(s);
+      if(Array.isArray(a))PF=a.filter(function(x){return x&&(x.code||x.raw);});}
+  }catch(e){}
+  fillMissingWeights();
+  renderPFPickList();pfRenderAll();
+  loadFundUniverse();
+}
+window.__PF={get PF(){return PF;},renderPFTable:renderPFTable,renderPFCat:renderPFCat,
+  renderPFMatrix:renderPFMatrix,renderPFRank:renderPFRank,
+  pfRenderAll:pfRenderAll,handleWorkbook:handleWorkbook,matchCode:matchCode};
+
+function dataFail(){
+  var b=$('data-err');
+  if(!b)return;
+  b.style.display='';
+  b.innerHTML='<b>数据加载失败</b>（已自动重试 3 次）。多为网络波动或访问 Cloudflare 受限，稍候点击重试。<button class="rtab on" id="data-retry" style="margin-left:10px">重试加载</button>';
+  var pc=$('pick-cnt');if(pc)pc.textContent='数据加载失败';
+  var rb=$('data-retry');
+  if(rb)rb.addEventListener('click',function(){b.style.display='none';boot();});
+}
+function boot(){
+  fetchJson('compare-data.json',3,30000).then(function(j){
+    DATA=j;buildList();
+    var ps=new URLSearchParams(location.search);
+    var codes=(ps.get('codes')||'').split(',').map(function(s){return s.trim();})
+      .filter(function(c){return c&&DATA.products[c];}).slice(0,MAXN);
+    PICK=codes;
+    renderChips();renderPickList();renderAll();
+    pfInit();
+  }).catch(dataFail);
+}
+boot();
+})();
+</script>
+{% endblock %}

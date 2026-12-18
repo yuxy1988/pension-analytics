@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}数据质量监控{% endblock %}
+{% block nav_mon %}active{% endblock %}
+{% block content %}
+<h1>数据质量监控 <span class="sub">共 {{ n }} 只产品 · {{ period }} 报告期</span></h1>
+
+<div class="grid g4">
+  {% set nerr = issues|selectattr('level','equalto','error')|list|length %}
+  {% set nwarn = issues|selectattr('level','equalto','warn')|list|length %}
+  {% set ninfo = issues|selectattr('level','equalto','info')|list|length %}
+  <div class="kpi"><div class="v">{{ n }}</div><div class="l">解析产品总数（139/139 成功）</div></div>
+  <div class="kpi"><div class="v" style="color:var(--red)">{{ nerr }}</div><div class="l">错误（仓位加总异常）</div></div>
+  <div class="kpi"><div class="v" style="color:var(--amber)">{{ nwarn }}</div><div class="l">警告（字段缺失）</div></div>
+  <div class="kpi"><div class="v" style="color:var(--primary)">{{ ninfo }}</div><div class="l">提示（清算/特殊状态）</div></div>
+</div>
+
+<div class="card">
+  <h2>字段覆盖率</h2>
+  <table>
+    <tr><th>字段</th><th class="num">覆盖数</th><th class="num">覆盖率</th><th style="width:50%">进度</th></tr>
+    {% set labels = {'name':'产品名称','product_code':'产品代码','manager_company':'投管人','nav':'净值信息','allocation':'资产配置','top10_stocks':'前十大股票','top10_bonds':'前五大债券','top10_funds':'前五大基金','investment_views':'投资观点'} %}
+    {% for f, c in cov.items() %}
+    <tr>
+      <td>{{ labels.get(f, f) }} <span class="muted mono">{{ f }}</span></td>
+      <td class="num">{{ c }}/{{ n }}</td>
+      <td class="num">{{ (c/n*100)|round(1) }}%</td>
+      <td><span class="bar-wrap" style="width:95%"><span class="bar {{ 'eq' if c == n }}" style="width:{{ (c/n*100)|round(0)|int }}%"></span></span></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="sub" style="margin-top:8px">注：固收型产品无股票/基金持仓、部分产品无债券持仓属正常业务情况，不视为解析缺陷。</p>
+</div>
+
+<div class="card">
+  <h2>计算口径与方法论</h2>
+  <p class="sub" style="margin-bottom:10px">本站模型测算指标（估计仓位 / 行业分布 / 风格分布 / Alpha）的思路一句话：<b>用产品净值的涨跌，去和各行业指数的涨跌做比对，涨跌越像哪个行业、系数越大，从而反推出产品大概买了什么、仓位多高</b>，不依赖产品自身历史持仓披露。下表为完整技术口径，供复核使用，日常浏览可忽略。</p>
+
+  <h3 style="margin:10px 0 6px;font-size:14px">一、数据基础</h3>
+  <table>
+    <tr><th style="width:22%">数据</th><th>口径</th></tr>
+    <tr><td>产品净值</td><td style="white-space:normal">iFinD 复权单位净值（自动分红再投资），日频；长序列口径（申万行业指数回归）覆盖成立以来、最长自 2016 年起，短序列口径（公募重仓组合回归）为近 3 年；日收益 = 复权净值环比</td></tr>
+    <tr><td>行业基准</td><td style="white-space:normal">两套回归元：<b>①长序列</b>（产品页「成立以来/近5年/近3年」与投管人页）：31 个申万一级行业指数日收益，2016 年起；<b>②短序列</b>（产品页「近1年/近2年」备选）：全市场主动偏股公募基金（普通股票型 + 偏股混合型）季报<b>前十大重仓股</b>，按公募持有市值每行业累计至 95%（封顶 30 只）构建的<b>市值加权行业组合</b>，覆盖 31 个申万一级行业，组合权重随季报披露逐期更新（point-in-time：交易日 d 采用「报告期末 + 30 日 ≤ d」的最新一期持仓，2023Q2 起 13 期拼接），避免前视偏差</td></tr>
+    <tr><td>风格基准</td><td style="white-space:normal">国证成长（399370）/ 国证价值（399371）；拟合不足时切换大盘成长 / 大盘价值 / 小盘成长 / 小盘价值（399372/373/376/377）四因子</td></tr>
+    <tr><td>板块划分</td><td style="white-space:normal">申万一级行业 → 8 大板块（TMT / 制造 / 周期 / 消费 / 医药 / 金融地产 / 公用事业 / 综合），按用户提供的《行业板块映射》表</td></tr>
+  </table>
+
+  <h3 style="margin:14px 0 6px;font-size:14px">二、回归模型（市场整体与单一产品同口径）</h3>
+  <table>
+    <tr><th style="width:22%">要素</th><th>设定</th></tr>
+    <tr><td>窗口与频率</td><td style="white-space:normal">滚动 60 个交易日窗口，步长 5 个交易日（周频）；长序列约 506 个时点（2016 年起），短序列约 134 个时点（近 3 年）</td></tr>
+    <tr><td>估计方法</td><td style="white-space:normal">时间加权非负 ElasticNet 回归（坐标下降求解，惩罚 α=5e-6，L1/L2 各半；经真实持仓数据三端评测优于纯 Lasso）；时间权重为指数衰减，半衰期 = 窗口长度 / 3（近期数据权重更高）</td></tr>
+    <tr><td>非负约束</td><td style="white-space:normal">行业 / 风格系数 β ≥ 0（仓位不为负）；截距 a 不受约束，由加权最小二乘解出</td></tr>
+    <tr><td>仓位校准</td><td style="white-space:normal">估计权益仓位 = 回归系数之和。个股集中持仓组合的波动大于 30 只市值加权的行业基准组合，回归 β 存在系统放大；对估计仓位 95 分位超过类型上限（股票型 95%、混合型 40%）的产品，全序列按「峰值=上限」等比缩放（保留波动形状），Alpha 为原始回归截距不受缩放影响</td></tr>
+  </table>
+
+  <h3 style="margin:14px 0 6px;font-size:14px">三、各指标口径</h3>
+  <table>
+    <tr><th style="width:22%">指标</th><th>计算口径</th></tr>
+    <tr><td>估计权益仓位（股票型/股票专项型）</td><td style="white-space:normal">产品日收益对 31 个申万一级行业指数（长序列）或公募重仓行业组合（短序列）做滚动 60 日时间加权非负 Lasso 回归，<b>仓位 = 各行业回归系数之和 ×100%</b>；类型上限 95%。回归系数衡量净值波动中可由该行业解释的部分，β 之和即"等效权益敞口"。市场整体与投管人维度为同类型产品各时点截面均值</td></tr>
+    <tr><td>估计权益仓位（混合型）</td><td style="white-space:normal">方法与股票型完全相同，差异仅在解释：<b>类型上限 40%</b>（合同约定），回归元只含权益行业指数，债券等固收资产的波动无法被解释、进入截距与残差，因此估计值天然低于总仓位、衡量的是"权益部分敞口"；估计值趋近 0 多为偏债特征，属正常结果而非模型失效。投管人页「混合型平均仓位」为旗下混合型产品该指标的逐期等权平均</td></tr>
+    <tr><td>行业分布</td><td style="white-space:normal">各行业回归系数 ×100%（占净值）；展示时每期归一化为 100%（行业相对配置）；市场整体与投管人维度为截面均值，板块视角由 31 行业按映射表加总</td></tr>
+    <tr><td>风格分布</td><td style="white-space:normal">成长占比 = (成长系数 + ε) ÷ (成长 + 价值系数 + 2ε) ×100%，ε=0.05 为平滑伪计数（非负 Lasso 会把弱风格因子压到精确 0，平滑避免占比恒贴 100%/0%）；&gt;50% 偏成长。两因子拟合 R² 中位 &lt;0.3 时自动切换四因子并按大小盘加总</td></tr>
+    <tr><td>Alpha（按产品定位）</td><td style="white-space:normal">回归自由截距 a × 242 个交易日 = 年化 Jensen Alpha（%）。基准按产品定位选择：成长型→国证成长、价值型→国证价值、均衡型（无稳定风格或风格摇摆）→中证800；定位由风格回归时序与持仓风格标签两票同向判定。Alpha 衡量该产品在自身赛道内相对基准指数的超额（选股+行业配置合计）</td></tr>
+    <tr><td>收益风险特征</td><td style="white-space:normal">基于 iFinD 复权净值：区间收益（年化）、年化波动率、最大回撤、创新高次数、收益风险比（Calmar）；同类排名与同类均值超额以本站同类型养老金产品为比较域；净值曲线基准 = 同类型产品收益中位数（逐日截面）</td></tr>
+    <tr><td>当期行业分布（产品页）</td><td style="white-space:normal">最新季报前十大持仓，按通达信细分行业 → 申万一级映射归并，展示持仓权重口径（与时序回归的净值口径不同）</td></tr>
+  </table>
+
+  <h3 style="margin:14px 0 6px;font-size:14px">四、局限与提示</h3>
+  <p class="sub" style="white-space:normal">① 回归估计为统计推断，非真实持仓，存在估计误差（行业回归 R² 中位数多数产品在 0.8 以上，少数短历史或低仓位产品偏低）；② 混合型产品含债券等其他资产，权益仓位估计依赖回归元覆盖度；③ 公募重仓行业组合基准在结构性行情中本身较强（如本轮成长），行业 Alpha 为负不等于绝对亏损；④ 风格占比基于回归系数归一化，不含仓位高低信息。</p>
+</div>
+
+<div class="card">
+  <h2>问题明细（{{ issues|length }} 条）</h2>
+  <table>
+    <tr><th>级别</th><th>产品</th><th>字段</th><th>说明</th></tr>
+    {% for i in issues %}
+    <tr>
+      <td><span class="tag {{ 'tag-red' if i.level=='error' else 'tag-amber' if i.level=='warn' else 'tag-blue' }}">{{ {'error':'错误','warn':'警告','info':'提示'}[i.level] }}</span></td>
+      <td class="mono"><a href="/product/{{ i.code }}">{{ i.code }}</a></td>
+      <td class="mono">{{ i.field }}</td>
+      <td style="white-space:normal">{{ i.msg }}{% if i.name %}（{{ i.name }}）{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,145 @@
+# -*- coding: utf-8 -*-
+"""FastAPI 入口：/health、产品与净值查询、手动任务触发、APScheduler 日更"""
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
+
+from . import config, db
+from .jobs import nav_sync
+from .webapp import routes as web_routes
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("main")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init_db()
+    # 定时任务：每日 18:30 (Asia/Shanghai) 拉取 iFinD 净值
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    sched = BackgroundScheduler(timezone=config.TZ)
+    sched.add_job(
+        _run_nav_sync,
+        "cron",
+        hour=config.NAV_SYNC_CRON_HOUR,
+        minute=config.NAV_SYNC_CRON_MINUTE,
+        id="nav_sync_daily",
+        replace_existing=True,
+        max_instances=1,
+    )
+    sched.start()
+    log.info("scheduler started: nav_sync_daily @ %02d:%02d %s",
+             config.NAV_SYNC_CRON_HOUR, config.NAV_SYNC_CRON_MINUTE, config.TZ)
+    yield
+    sched.shutdown(wait=False)
+
+
+def _run_nav_sync():
+    import json
+    import traceback
+    import datetime
+
+    with db.get_db() as conn:
+        cur = conn.execute(
+            "INSERT INTO job_log (job, started_at, status) VALUES ('nav_sync', ?, 'running')",
+            (datetime.datetime.now().isoformat(timespec="seconds"),),
+        )
+        job_id = cur.lastrowid
+    try:
+        detail = nav_sync.run()
+        status = "ok"
+    except Exception:
+        detail = {"error": traceback.format_exc(limit=5)}
+        status = "fail"
+        log.error("nav_sync 失败: %s", detail["error"])
+    with db.get_db() as conn:
+        conn.execute(
+            "UPDATE job_log SET finished_at=?, status=?, detail=? WHERE id=?",
+            (
+                datetime.datetime.now().isoformat(timespec="seconds"),
+                status,
+                json.dumps(detail, ensure_ascii=False),
+                job_id,
+            ),
+        )
+
+
+app = FastAPI(title="Pension Analytics", lifespan=lifespan)
+
+# Web 静态站（页面 + API）移植：数据层/路由挂载在根路径，保留本文件的 /api/v1/* 与 /health
+app.include_router(web_routes.router)
+_static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+if os.path.isdir(_static_dir):
+    app.mount("/static", StaticFiles(directory=_static_dir), name="static")
+
+
+@app.get("/health")
+def health():
+    with db.get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM job_log WHERE job='nav_sync' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        n_nav = conn.execute("SELECT COUNT(*) c FROM nav").fetchone()["c"]
+    return {
+        "status": "ok",
+        "db": config.DB_PATH,
+        "nav_rows": n_nav,
+        "last_nav_sync": dict(row) if row else None,
+    }
+
+
+@app.get("/api/v1/products")
+def list_products():
+    with db.get_db() as conn:
+        rows = conn.execute(
+            "SELECT code, name, kind, manager, meta FROM product ORDER BY code"
+        ).fetchall()
+    return {"products": [dict(r) for r in rows]}
+
+
+@app.get("/api/v1/products/{code}/nav")
+def product_nav(
+    code: str,
+    kind: str = "pension",
+    start: str | None = Query(None, description="YYYY-MM-DD"),
+    end: str | None = Query(None, description="YYYY-MM-DD"),
+):
+    q = "SELECT date, unit_nv, acc_nv, adj_nv FROM nav WHERE kind=? AND code=?"
+    args: list = [kind, code.upper()]
+    if start:
+        q += " AND date >= ?"
+        args.append(start)
+    if end:
+        q += " AND date <= ?"
+        args.append(end)
+    q += " ORDER BY date"
+    with db.get_db() as conn:
+        rows = conn.execute(q, args).fetchall()
+    if not rows:
+        raise HTTPException(404, "no nav data for this code/range")
+    return {"code": code.upper(), "kind": kind, "count": len(rows),
+            "nav": [dict(r) for r in rows]}
+
+
+@app.get("/api/v1/jobs/last")
+def jobs_last():
+    with db.get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM job_log ORDER BY id DESC LIMIT 20"
+        ).fetchall()
+    return {"jobs": [dict(r) for r in rows]}
+
+
+@app.post("/api/v1/jobs/nav-sync/run")
+def trigger_nav_sync():
+    """手动触发一次净值拉取（测试/补数用）"""
+    import concurrent.futures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+        fut = ex.submit(_run_nav_sync)
+        fut.result(timeout=1800)
+    return {"message": "nav_sync finished, see /api/v1/jobs/last"}

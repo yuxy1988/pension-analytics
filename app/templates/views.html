@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}观点汇总{% endblock %}
+{% block nav_views %}active{% endblock %}
+{% block content %}
+<h1>投资经理观点汇总 <span class="sub">{{ total }} 只产品有观点文本，当前展示 <span id="cnt-matched">{{ matched }}</span> 只</span></h1>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="kpi"><div class="v">{{ total }}</div><div class="l">观点覆盖产品数</div></div>
+  <div class="kpi"><div class="v" style="color:#b91c1c">{{ stance_cnt.get('积极', 0) }}</div><div class="l">积极</div></div>
+  <div class="kpi"><div class="v" style="color:#1d4ed8">{{ stance_cnt.get('中性', 0) }}</div><div class="l">中性</div></div>
+  <div class="kpi"><div class="v" style="color:#047857">{{ stance_cnt.get('谨慎', 0) }}</div><div class="l">谨慎</div></div>
+</div>
+
+{% if themes %}
+<div class="card">
+  <h2>主题多空分布（按观点提及产品数）</h2>
+  <div class="intro"><b>投资经理们当前最关注什么？对 AI、消费、利率等主题是看多还是看空？</b>红绿条对比每个主题的偏多/偏空产品数，一眼看出市场情绪的共识与分歧——某主题一边倒偏多时需警惕拥挤，多空拉锯则说明分歧中孕育机会。点击主题名可筛出相关产品的观点原文。</div>
+  {% set m = themes|map(attribute=1)|list + themes|map(attribute=2)|list %}
+  {% set mx = m|max if m else 1 %}
+  <div class="table-wrap">
+    <table>
+      <tr><th>主题</th><th class="num">偏多</th><th class="num">偏空</th><th style="width:55%">多空分布（红=偏多 · 绿=偏空）</th></tr>
+      {% for name, pos, neg in themes %}
+      <tr>
+        <td><a href="/views?theme={{ name|urlencode }}">{{ name }}</a></td>
+        <td class="num" style="color:#b91c1c">{{ pos if pos else '—' }}</td>
+        <td class="num" style="color:#047857">{{ neg if neg else '—' }}</td>
+        <td>
+          <div style="display:flex;align-items:center;height:14px">
+            <span style="flex:1;display:flex;justify-content:flex-end"><span style="display:block;height:14px;background:#059669;border-radius:3px 0 0 3px;width:{{ (neg/mx*100)|round(0)|int }}%"></span></span>
+            <span style="width:1px;height:14px;background:#cbd5e1;flex:none"></span>
+            <span style="flex:1"><span style="display:block;height:14px;background:#dc2626;border-radius:0 3px 3px 0;width:{{ (pos/mx*100)|round(0)|int }}%"></span></span>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>产品观点明细</h2>
+  <div class="intro"><b>具体每只产品的投资经理在季报里说了什么？</b>按投管人/判断立场/主题筛选，快速汇总某家管理人或某类观点的原文摘要——想知道"泰康对利率怎么看""谁在谨慎对待 AI"，在这里一次看全。</div>
+  <form method="get" class="filters">
+    <select name="manager"><option value="">全部投管人</option>
+      {% for x in managers %}<option value="{{ x }}" {% if x==cur_mgr %}selected{% endif %}>{{ x }}</option>{% endfor %}
+    </select>
+    <select name="stance"><option value="">全部判断</option>
+      {% for s in ['积极','中性','谨慎'] %}<option value="{{ s }}" {% if s==cur_stance %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <select name="theme"><option value="">全部主题</option>
+      {% for name in theme_names %}<option value="{{ name }}" {% if name==cur_theme %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit">筛选</button>
+    <a href="/views" style="align-self:center;font-size:13px">重置</a>
+  </form>
+
+  {% for p in rows %}
+  {% set vs = p.view_summary %}
+  <div class="view-card" data-manager="{{ p.manager_company }}" data-stance="{{ vs.stance }}" data-themes="{{ vs.themes | map(attribute='name') | list | join(' ') if vs.themes and vs.themes[0] is mapping else (vs.themes | join(' ') if vs.themes else '') }}">
+    <div class="head">
+      <a href="/product/{{ p.pkey|urlencode }}"><b>{{ p.name }}</b></a>
+      <span class="mono sub">{{ p.product_code or '—' }}</span>
+      <span class="tag {{ 'tag-red' if vs.stance=='积极' else 'tag-green' if vs.stance=='谨慎' else 'tag-blue' }}">{{ vs.stance }}</span>
+      {% for t in vs.themes %}{% set tn = t.name if t is mapping else t %}{% set td = t.dir if t is mapping else '' %}<span class="tag {{ 'tag-red' if td=='偏多' else 'tag-green' if td=='偏空' else 'tag-gray' }}">{{ tn }}{% if td and td != '中性' %}·{{ td }}{% endif %}</span>{% endfor %}
+    </div>
+    {% if vs.summary %}<p class="sum">{{ vs.summary }}</p>{% endif %}
+    {% if vs.actions %}<p class="sum muted" style="margin-top:4px"><b>操作：</b>{{ vs.actions|join('；') }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% if not rows %}<p class="sub">当前筛选条件下无匹配产品。</p>{% endif %}
+</div>
+{% endblock %}

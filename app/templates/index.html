@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% block title %}市场全景{% endblock %}
+{% block nav_home %}active{% endblock %}
+{% block content %}
+<h1>市场全景 <span class="sub">养老金产品市场整体：收益 · 配置 · 持仓</span></h1>
+
+<!-- ========== 模块 1｜统计卡片（纯计数，不含资产金额） ========== -->
+<div class="grid g5" style="margin-bottom:16px">
+  <div class="kpi"><div class="v">{{ overview_kpi.n_mgr }}</div><div class="l">投管人（家）</div></div>
+  <div class="kpi"><div class="v">{{ overview_kpi.n_total }}</div><div class="l">养老金产品总只数（不含已清算）</div></div>
+  <div class="kpi"><div class="v">{{ overview_kpi.n_eq }}</div><div class="l">股票型（只）</div></div>
+  <div class="kpi"><div class="v">{{ overview_kpi.n_fi }}</div><div class="l">固收型（只）</div></div>
+  <div class="kpi"><div class="v">{{ overview_kpi.n_mix }}</div><div class="l">混合型（只）</div></div>
+</div>
+
+{% if ovstats_json %}
+<!-- ========== 模块 2｜产品收益率直方图 ========== -->
+<div class="card">
+  <h2>产品收益率分布 <span class="sub">每只产品各算一条，不按规模加权 · 收益按 iFinD 复权净值（分红再投资）逐日计算 · 截至 {{ nav_as_of }}</span></h2>
+  <div class="intro"><b>全市场养老金产品整体赚不赚钱、内部分化有多大？</b>切换区间（今年以来/近1年/近3年/自然年）与类型，看收益的集中区间与两端尾部；股票型/混合型附中证800 参考线，可直接判断这一类产品整体收益平均水平。</div>
+  <div class="filters" style="margin-bottom:10px">
+    <select id="hg-period">
+      <option value="ytd">今年以来</option>
+      <option value="m6">近半年</option>
+      <option value="y1" selected>近一年</option>
+      <option value="y2">近两年</option>
+      <option value="y3">近三年</option>
+      <option value="year">自然年</option>
+    </select>
+    <select id="hg-year" style="display:none"></select>
+    <select id="hg-type">
+      <option value="股票型" selected>股票型</option>
+      <option value="固定收益型">固收型</option>
+      <option value="混合型">混合型</option>
+    </select>
+  </div>
+  <div id="hgchart"></div>
+  <div id="hglegend" style="margin-top:6px;font-size:12px;color:#444;display:flex;gap:18px;flex-wrap:wrap"></div>
+</div>
+{% endif %}
+
+<!-- ========== 模块 3｜股票型/混合型 仓位 · 风格 · 行业板块分析 ========== -->
+{% if market_long_json %}
+<div class="card">
+  <h2>市场整体配置变迁 <span class="sub dv" style="font-weight:600">（衍生，模型测算）用最近 60 个交易日的净值涨跌反推仓位与持仓结构，每周更新一次 · 仓位=各行业系数加总（转债不计入），风格=成长 / 价值因子占比</span></h2>
+  <div class="intro"><b>养老金这一类资金的整体仓位、风格与抱团方向处于什么位置？</b>左图看权益仓位加减（全市场在加仓还是减仓），右图看成长/价值切换，下方堆叠图看资金集中在哪些板块与行业。</div>
+  <div id="mlrange" style="display:flex;gap:6px;margin-bottom:8px"></div>
+  <div class="grid g2">
+    <div>
+      <h3 style="margin:6px 0 4px;font-size:14px">估计权益仓位均值（%，分产品类型）</h3>
+      <div id="mlpos"></div>
+    </div>
+    <div>
+      <h3 style="margin:6px 0 4px;font-size:14px">股票型成长配置占比（%，&gt;50% 偏成长，&lt;50% 偏价值）</h3>
+      <div id="mlstyle"></div>
+    </div>
+  </div>
+  {% if mkind %}
+  <h3 style="margin:14px 0 4px;font-size:14px">板块分布变迁（股票型，8 大板块，每期换算为合计 100%）<span class="sub">· 申万一级行业指数回归口径，随上方区间联动</span></h3>
+  {% for yrs in (3, 5, 10) %}
+  <div class="mkind-sec" data-yrs="{{ yrs }}" style="display:{{ 'block' if yrs == 3 else 'none' }}">{{ mkind[yrs].sector|safe }}</div>
+  {% endfor %}
+  <h3 style="margin:14px 0 4px;font-size:14px">行业分布变迁（股票型，全部 31 个申万一级行业，每期换算为合计 100%，颜色按最新权重降序）<span class="sub">· 申万一级行业指数回归口径，随上方区间联动</span></h3>
+  {% for yrs in (3, 5, 10) %}
+  <div class="mkind-ind" data-yrs="{{ yrs }}" style="display:{{ 'block' if yrs == 3 else 'none' }}">{{ mkind[yrs].ind|safe }}</div>
+  {% endfor %}
+  {% elif market_cfg %}
+  <h3 style="margin:14px 0 4px;font-size:14px">板块分布变迁（股票型，8 大板块，每期换算为合计 100%）<span class="sub">· 回归元为公募重仓行业组合，数据自 2023Q2 起</span></h3>
+  {{ stacked_bars_svg(market_cfg.dates, market_cfg.sector_series, height=240, normalize=True)|safe }}
+  <h3 style="margin:14px 0 4px;font-size:14px">行业分布变迁（股票型，全部 31 个申万一级行业，每期换算为合计 100%，颜色按最新权重降序）<span class="sub">· 数据自 2023Q2 起</span></h3>
+  {{ stacked_bars_svg(market_cfg.dates, market_cfg.ind_series, height=280, normalize=True)|safe }}
+  {% endif %}
+  <p class="sub" style="margin-top:6px;font-size:12px">读法：权益仓位上行=整体加仓；成长占比走高=整体加配成长；行业堆叠颜色变化反映抱团方向迁移。口径：仓位=把产品周度涨跌拆解到 31 个行业组合，各系数加总即为仓位（转债不计入）；行业 / 板块占比换算成每期合计 100%，只看相对配置（长周期统一口径，10 年可比）。均为模型估计值，仅供参考。</p>
+  {% if hold_sec %}
+  <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;margin-top:8px;font-size:12.5px;color:#92400e;line-height:1.7">
+    <b>口径校验提示</b>：上图的行业/板块<b>绝对水平</b>受回归方法限制（31 个行业指数高度共线，60 日窗口内高波动板块会被低估、低波动防御板块被高估），请主要用于看<b>趋势与环比变化</b>。绝对配置水平以季报披露为准——2026Q3 季报十大重仓市值聚合（股票型，申万口径）：
+    {% for h in hold_sec %}<span style="display:inline-block;margin:2px 10px 2px 0"><b>{{ h.sector }} {{ h.weight }}%</b>{% if h.reg is not none %}<span class="muted">（回归口径 {{ h.reg }}%）</span>{% endif %}</span>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% elif market_cfg %}
+<div class="card">
+  <h2>市场整体配置变迁 <span class="sub dv" style="font-weight:600">（衍生，模型测算）用最近 60 个交易日净值反推 · 行业基准按当时公募持仓构造（不使用未来数据）</span></h2>
+  <div class="grid g2">
+    <div>
+      <h3 style="margin:6px 0 4px;font-size:14px">估计权益仓位均值（%，分产品类型）</h3>
+      {{ tsline_svg(market_cfg.dates, market_cfg.eq_series, width=430, ymin=0)|safe }}
+    </div>
+    <div>
+      <h3 style="margin:6px 0 4px;font-size:14px">成长/价值倾向（股票型，成长+价值=100% 堆叠直方图）</h3>
+      {{ stacked_bars_svg(market_cfg.dates, [('成长', market_cfg.growth), ('价值', market_cfg.value)], width=430, height=200)|safe }}
+    </div>
+  </div>
+  <h3 style="margin:14px 0 4px;font-size:14px">板块分布变迁（股票型，8 大板块，每期换算为合计 100%）</h3>
+  {{ stacked_bars_svg(market_cfg.dates, market_cfg.sector_series, height=240, normalize=True)|safe }}
+  <h3 style="margin:14px 0 4px;font-size:14px">行业分布变迁（股票型，全部 31 个申万一级行业，每期换算为合计 100%，颜色按最新权重降序）</h3>
+  {{ stacked_bars_svg(market_cfg.dates, market_cfg.ind_series, height=280, normalize=True)|safe }}
+</div>
+{% endif %}
+
+{% if cfg_market %}
+<!-- ========== 模块 4｜全市场配置变化（周/月/季环比，从观点汇总迁入） ========== -->
+<div class="card">
+  <h2>全市场配置变化（模型测算） <span class="sub dv" style="font-weight:600">每周更新一个数据点，截至 {{ cfg_asof }}；周 / 月 / 季变化 = 与上周、约一个月前、约三个月前相比，单位 %</span></h2>
+  <div class="intro"><b>最近一周/一月/一季，养老金产品整体在加仓还是减仓？哪些板块占比在快速升降？</b>这是上一模块的"变化率"视角，适合高频跟踪市场共识的边际转向：仓位环比转正=集体加仓，某板块季环比连续为正=资金持续流入。</div>
+  <div id="cfgtabs" style="display:flex;gap:6px;margin:10px 0 8px">
+    {% for t in ['混合型', '股票型'] %}
+    <button data-t="{{ t }}" class="cfgtab" style="padding:4px 14px;border:1px solid #1a5fb4;border-radius:14px;font-size:13px;cursor:pointer;background:{{ '#1a5fb4' if t == '混合型' else '#fff' }};color:{{ '#fff' if t == '混合型' else '#1a5fb4' }}">{{ t }}{% if cfg_n and cfg_n.get(t) %}（{{ cfg_n[t] }} 只）{% endif %}</button>
+    {% endfor %}
+  </div>
+  {% for t, rows in cfg_market.items() %}
+  <div class="cfg-t" data-t="{{ t }}" style="display:{{ 'block' if t == '混合型' else 'none' }}">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>指标（{{ t }}）</th><th class="num">本期</th><th class="num">周环比</th><th class="num">月环比</th><th class="num">季环比</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td style="{{ 'font-weight:600' if r.is_pos else '' }}">{{ r.name }}</td>
+      <td class="num" style="font-weight:600">{{ r.cur|num(1) }}%</td>
+      {% for v in [r.w, r.m, r.q] %}
+      <td class="num {{ 'pos' if v is not none and v > 0 else ('neg' if v is not none and v < 0 else '') }}">{{ '%+.2f'|format(v) if v is not none else '—' }}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </div>
+  {% endfor %}
+  <p class="sub" style="margin-top:6px;font-size:12px">口径：仓位=把产品周度涨跌拆解到 31 个行业组合，各系数加总即为仓位（混合型上限 40%、股票型上限 95%，转债不计入）；板块=各行业占比换算成每期合计 100% 后归并为 8 大板块。投管人层面的配置变化见「投管人」栏目。均为模型估计值，仅供参考。<b>注意</b>：表中板块"本期"的绝对水平受回归方法限制（高波动板块如 TMT 系统性低估、防御板块高估），建议以<b>周/月/季环比的方向与幅度</b>为主要参考，绝对配置以季报披露为准。</p>
+</div>
+<script>
+(function(){
+  const tabs=document.querySelectorAll('#cfgtabs .cfgtab');
+  const panes=document.querySelectorAll('.cfg-t');
+  tabs.forEach(b=>b.addEventListener('click',()=>{
+    tabs.forEach(x=>{x.style.background='#fff';x.style.color='#1a5fb4';});
+    b.style.background='#1a5fb4';b.style.color='#fff';
+    panes.forEach(p=>p.style.display=(p.dataset.t===b.dataset.t)?'block':'none');
+  }));
+})();
+</script>
+{% endif %}
+
+{% if market_long_json %}
+<script>
+const ML = {{ market_long_json|safe }};
+(function(){
+  const RANGES=[['近3年',3],['近5年',5],['近10年',10]];
+  const rbox=document.getElementById('mlrange');
+  function sliceYears(arr, years){
+    const end=ML.dates[ML.dates.length-1];
+    const cut=String(+end.slice(0,4)-years)+end.slice(4);
+    const i0=ML.dates.findIndex(d=>d>=cut);
+    return arr.slice(i0<0?0:i0);
+  }
+  function draw(boxId, series, years, opts){
+    const dates=sliceYears(ML.dates,years);
+    const W=430,H=200,PL=38,PR=10,PT=10,PB=22;
+    const n=dates.length, X=i=>PL+i*(W-PL-PR)/Math.max(n-1,1);
+    let mn=opts.ymin??Infinity,mx=opts.ymax??-Infinity;
+    series.forEach(s=>s.data.forEach(v=>{if(v==null)return;if(opts.ymin==null&&v<mn)mn=v;if(opts.ymax==null&&v>mx)mx=v;}));
+    if(!isFinite(mn)){document.getElementById(boxId).innerHTML='<div style="color:#999;font-size:12px">无数据</div>';return;}
+    const rg=(mx-mn)||1e-9; mn-=rg*0.05; mx+=rg*0.05;
+    const Y=v=>PT+(H-PT-PB)*(1-(v-mn)/(mx-mn));
+    let svg=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;height:auto">`;
+    [0.25,0.5,0.75].forEach(f=>{
+      const y=PT+f*(H-PT-PB), val=mx-f*(mx-mn);
+      svg+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="#e5e7eb" stroke-dasharray="3 3"/>`;
+      svg+=`<text x="${PL-4}" y="${y}" font-size="9" fill="#9aa0a6" text-anchor="end" dominant-baseline="middle">${val.toFixed(0)}</text>`;
+    });
+    if(opts.ref!=null&&opts.ref>mn&&opts.ref<mx)
+      svg+=`<line x1="${PL}" y1="${Y(opts.ref)}" x2="${W-PR}" y2="${Y(opts.ref)}" stroke="#94a3b8" stroke-dasharray="4 3"/>`;
+    series.forEach(s=>{
+      const pts=s.data.map((v,i)=>v==null?null:X(i).toFixed(1)+','+Y(v).toFixed(1)).filter(Boolean).join(' ');
+      if(pts)svg+=`<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round"/>`;
+    });
+    svg+=`<text x="${PL}" y="${H-6}" font-size="10" fill="#9aa0a6">${dates[0]}</text>`;
+    svg+=`<text x="${W-PR}" y="${H-6}" font-size="10" fill="#9aa0a6" text-anchor="end">${dates[n-1]}</text>`;
+    svg+='</svg>';
+    const leg=series.map(s=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px"><span style="display:inline-block;width:14px;height:3px;background:${s.color}"></span>${s.name}</span>`).join('');
+    const el=document.getElementById(boxId);
+    el.innerHTML=svg+`<div style="font-size:12px;color:#444">${leg}</div>`;
+    el._dates=dates; el._series=series;
+    attachHover(boxId);
+  }
+  function renderAll(years){
+    draw('mlpos',[
+      {name:'股票型',color:'#0b4fa8',data:sliceYears(ML.eq_stock,years)},
+      {name:'混合型',color:'#d97706',data:sliceYears(ML.eq_mix,years)},
+    ],years,{ymin:0});
+    draw('mlstyle',[
+      {name:'成长占比',color:'#dc2626',data:sliceYears(ML.growth_share,years)},
+    ],years,{ymin:0,ymax:100,ref:50});
+    rbox.querySelectorAll('button').forEach(b=>{
+      const on=+b.dataset.y===years;
+      b.style.background=on?'#1a5fb4':'#fff'; b.style.color=on?'#fff':'#1a5fb4';
+    });
+    document.querySelectorAll('.mkind-sec,.mkind-ind').forEach(d=>{
+      d.style.display=(+d.dataset.yrs===years)?'block':'none';
+    });
+  }
+  // 悬停交互：垂直参考线 + 日期/数值提示框
+  function attachHover(boxId){
+    const box=document.getElementById(boxId), svg=box.querySelector('svg');
+    if(!svg)return;
+    box.style.position='relative';
+    const tip=document.createElement('div');
+    tip.style.cssText='position:absolute;display:none;background:rgba(255,255,255,.96);border:1px solid #d1d5db;border-radius:6px;padding:5px 9px;font-size:11px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.12);z-index:5;white-space:nowrap';
+    box.appendChild(tip);
+    const NS='http://www.w3.org/2000/svg';
+    const vline=document.createElementNS(NS,'line');
+    vline.setAttribute('stroke','#9ca3af');vline.setAttribute('stroke-dasharray','3 3');
+    vline.style.display='none'; svg.appendChild(vline);
+    const W=430,PL=38,PR=10;
+    svg.addEventListener('mousemove',ev=>{
+      const rect=svg.getBoundingClientRect();
+      const scaleX=W/rect.width;
+      const mx=(ev.clientX-rect.left)*scaleX;
+      const dates=box._dates, series=box._series;
+      if(!dates)return;
+      const n=dates.length;
+      const X=i=>PL+i*(W-PL-PR)/Math.max(n-1,1);
+      let i=Math.round((mx-PL)/((W-PL-PR)/Math.max(n-1,1)));
+      i=Math.max(0,Math.min(n-1,i));
+      vline.setAttribute('x1',X(i));vline.setAttribute('x2',X(i));
+      vline.setAttribute('y1',10);vline.setAttribute('y2',178);
+      vline.style.display='';
+      let html=`<b>${dates[i]}</b>`;
+      series.forEach(s=>{const v=s.data[i];if(v!=null)html+=`<br><span style="color:${s.color}">●</span> ${s.name} ${v.toFixed(1)}%`;});
+      tip.innerHTML=html; tip.style.display='block';
+      const bx=ev.clientX-rect.left;
+      tip.style.left=Math.min(bx+12,rect.width-150)+'px';
+      tip.style.top='8px';
+    });
+    svg.addEventListener('mouseleave',()=>{tip.style.display='none';vline.style.display='none';});
+  }
+  RANGES.forEach(([label,y])=>{
+    const b=document.createElement('button'); b.textContent=label; b.dataset.y=y;
+    b.style.cssText='padding:4px 12px;border:1px solid #1a5fb4;border-radius:14px;font-size:12px;cursor:pointer;background:#fff;color:#1a5fb4';
+    b.addEventListener('click',()=>renderAll(y));
+    rbox.appendChild(b);
+  });
+  renderAll(3);
+})();
+</script>
+{% endif %}
+
+{% if ovstats_json %}
+<script>
+const OVSTATS = {{ ovstats_json|safe }};
+(function(){
+  /* ---------------- 收益率直方图 ---------------- */
+  const perSel=document.getElementById('hg-period'),
+        yrSel=document.getElementById('hg-year'),
+        tySel=document.getElementById('hg-type'),
+        box=document.getElementById('hgchart'),
+        leg=document.getElementById('hglegend');
+  const YEARS=(OVSTATS.meta.years||[]).slice().sort((a,b)=>b-a);
+  yrSel.innerHTML='<option value="" selected>请选择年份</option>';
+  YEARS.forEach(y=>{const o=document.createElement('option');o.value=y;o.textContent=y+'年';yrSel.appendChild(o);});
+  function curKey(){return perSel.value==='year'?String(yrSel.value):perSel.value;}
+  function niceStep(raw){const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;
+    return (m>=5?5:m>=2.5?2.5:m>=2?2:1)*p;}
+  function median(a){if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y);const m=s.length>>1;
+    return s.length%2?s[m]:(s[m-1]+s[m])/2;}
+  function renderHist(){
+    yrSel.style.display=perSel.value==='year'?'':'none';
+    if(perSel.value==='year'&&!yrSel.value){
+      box.innerHTML='<div style="color:#999;padding:36px 0;text-align:center">请先选择具体年份</div>';
+      leg.innerHTML='';return;
+    }
+    const key=curKey(), typ=tySel.value;
+    const vals=OVSTATS.products.filter(p=>p.t===typ).map(p=>p.r[key]).filter(v=>v!=null&&!isNaN(v));
+    if(!vals.length){box.innerHTML='<div style="color:#999;padding:36px 0;text-align:center">当前筛选条件下无产品数据</div>';leg.innerHTML='';return;}
+    const med=median(vals), avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+    const bench=OVSTATS.bench?OVSTATS.bench[key]:null;
+    // 分箱：按 2%/98% 分位定界，尾部归入边箱
+    const srt=vals.slice().sort((a,b)=>a-b);
+    const q=f=>srt[Math.min(srt.length-1,Math.floor(f*(srt.length-1)))];
+    let lo=q(0.02), hi=q(0.98);
+    if(lo===hi){lo-=1;hi+=1;}
+    const step=niceStep((hi-lo)/12);
+    const start=Math.floor(lo/step)*step;
+    const edges=[]; for(let x=start;x<hi;x+=step) edges.push(x);
+    edges.push(start+step*Math.ceil((hi-start)/step));
+    const counts=new Array(edges.length-1).fill(0);
+    vals.forEach(v=>{let i=Math.floor((v-start)/step);
+      if(i<0)i=0; if(i>counts.length-1)i=counts.length-1; counts[i]++;});
+    const n=counts.length, W=860,H=280,PL=38,PB=30,PT=14;
+    const cmax=Math.max(...counts,1);
+    let vmin=Math.min(start, med??1e9, avg??1e9, (typ!=='固定收益型'&&bench!=null)?bench:1e9);
+    let vmax=Math.max(edges[n], med??-1e9, avg??-1e9, (typ!=='固定收益型'&&bench!=null)?bench:-1e9);
+    const X=v=>PL+(v-vmin)/(vmax-vmin)*(W-PL-14);
+    const slot=(X(edges[1])-X(edges[0]));
+    let svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:600px;height:auto;display:block">`;
+    [0.25,0.5,0.75,1].forEach(f=>{const y=PT+(H-PT-PB)*(1-f);
+      svg+=`<line x1="${PL}" y1="${y}" x2="${W-14}" y2="${y}" stroke="#eee"/>`;
+      svg+=`<text x="${PL-4}" y="${y+3}" font-size="9" fill="#999" text-anchor="end">${Math.round(cmax*f)}</text>`;});
+    for(let i=0;i<n;i++){
+      const h=counts[i]/cmax*(H-PT-PB), x=X(edges[i])+1, bw=Math.max(slot-2,2);
+      const lab=(i===0&&srt[0]<edges[1]?'≤':'')+(i===n-1&&srt[srt.length-1]>edges[n-1]?'≥':'');
+      svg+=`<rect x="${x.toFixed(1)}" y="${(H-PB-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="#2563eb" opacity="0.75">`+
+           `<title>${lab}${edges[i].toFixed(1)}% ~ ${lab?'':edges[i+1].toFixed(1)+'%'}：${counts[i]} 只</title></rect>`;
+      if(i%Math.ceil(n/12)===0||i===n-1)
+        svg+=`<text x="${(X(edges[i])+slot/2).toFixed(1)}" y="${H-14}" font-size="9" fill="#999" text-anchor="middle">${edges[i].toFixed(0)}%</text>`;
+    }
+    function vline(v,color,label,tip){
+      if(v==null)return '';
+      const x=X(v);
+      return `<line x1="${x}" y1="${PT}" x2="${x}" y2="${H-PB}" stroke="${color}" stroke-width="2" stroke-dasharray="5 3"/>`+
+             `<line x1="${x}" y1="${PT}" x2="${x}" y2="${H-PB}" stroke="rgba(0,0,0,0)" stroke-width="12">`+
+             `<title>${tip}</title></line>`;
+    }
+    const f1=v=>(v>0?'+':'')+v.toFixed(2)+'%';
+    svg+=vline(med,'#d97706','中位数',`样本中位数 ${f1(med)}`);
+    svg+=vline(avg,'#2563eb','平均值',`样本平均值 ${f1(avg)}`);
+    if(typ!=='固定收益型')
+      svg+=vline(bench,'#16a34a','中证800',`中证800 同期收益 ${bench!=null?f1(bench):'—'}`);
+    else if(bench!=null)
+      svg+=vline(bench,'#9ca3af','中证800',`固收类产品不适用权益基准`);
+    svg+='</svg>';
+    box.innerHTML=svg;
+    const sw=(c,t)=>`<span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:14px;height:3px;background:${c}"></span>${t}</span>`;
+    leg.innerHTML=sw('#d97706',`中位数 ${f1(med)}`)+sw('#2563eb',`平均值 ${f1(avg)}`)+
+      (typ!=='固定收益型'?sw('#16a34a',`中证800同期 ${bench!=null?f1(bench):'—'}`):sw('#9ca3af','中证800（固收类不适用权益基准）'))+
+      `<span style="color:#6b7280">样本 ${vals.length} 只</span>`;
+  }
+  perSel.addEventListener('change',renderHist);
+  yrSel.addEventListener('change',renderHist);
+  tySel.addEventListener('change',renderHist);
+  renderHist();
+})();
+</script>
+{% endif %}
+{% endblock %}

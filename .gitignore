@@ -1,0 +1,30 @@
+# 敏感配置
+.env
+.env.local
+*.token
+
+# 虚拟环境
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# 数据库
+*.db
+*.sqlite
+*.sqlite3
+
+# 数据目录（大文件，单独传输）
+data/
+data_local/
+*.json.gz
+
+# 系统
+.DS_Store
+
+# 日志
+*.log

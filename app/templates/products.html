@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}产品库{% endblock %}
+{% block nav_prod %}active{% endblock %}
+{% block content %}
+<h1>产品库 <span class="sub">共 {{ total }} 只（含清算），明细表当前展示 <span id="cnt-matched">{{ matched }}</span> 只</span></h1>
+
+<!-- ========== 产品明细（业绩列可点击排序） ========== -->
+<div class="card" id="detail">
+  <h2>产品明细 <span class="sub">点击收益/排名列表头可升/降序切换；同类排名 = 同产品类型内收益名次（只数/总数）</span></h2>
+  <div class="intro">这是全部养老金产品的<b>业绩底账与选品起点</b>：按投管人/类型/风格/产品池筛选，按任意业绩列排序。市面上有哪些产品可选？同类中谁业绩靠前？哪些进入了优选池？找到目标后点击产品名进入单产品深度画像。</div>
+  <form method="get" action="/products#detail" class="filters">
+    <input name="q" placeholder="产品名称 / 代码 / 投资经理" value="{{ q }}" style="width:200px">
+    <select name="manager"><option value="">全部投管人</option>
+      {% for m in managers %}<option value="{{ m }}" {% if m==cur_mgr %}selected{% endif %}>{{ m }}</option>{% endfor %}
+    </select>
+    <select name="type"><option value="">全部类型</option>
+      {% for t in types %}<option value="{{ t }}" {% if t==cur_type %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+    <select name="style"><option value="">全部风格</option>
+      {% for s in styles %}<option value="{{ s }}" {% if s==cur_style %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <select name="pool"><option value="">全部产品池</option>
+      {% for pl in pools %}<option value="{{ pl }}" {% if pl==cur_pool %}selected{% endif %}>{{ pl }}</option>{% endfor %}
+    </select>
+    <button type="submit">筛选</button>
+    <a href="/products" style="align-self:center;font-size:13px">重置</a>
+    <button type="button" id="btn-xlsx" style="align-self:center"
+            title="将当前筛选结果导出为 Excel（含最新规模与各区间业绩）">下载 Excel</button>
+  </form>
+
+  <div class="table-wrap">
+    <table id="detail-table">
+      <thead><tr>
+        <th>产品代码</th><th>产品名称</th><th>投管人名称</th><th>投资经理</th><th>类型</th>
+        <th>风格</th><th>产品池</th>
+        <th class="num dv sortable" data-col="7" style="font-weight:600">最新规模<br>(亿元)<span class="sort-ind"></span></th>
+        <th class="num dv sortable" data-col="8" style="font-weight:600">今年以来收益*{% if nav_as_of %}<br><span style="font-weight:400;font-size:10px;color:#6b7280">截至 {{ nav_as_of }}</span>{% endif %}<span class="sort-ind"></span></th>
+        <th class="num dv sortable" data-col="9" data-def="asc" style="font-weight:600">同类排名*<span class="sort-ind"></span></th>
+        <th class="num dv sortable" data-col="10" style="font-weight:600">近1年收益*<span class="sort-ind"></span></th>
+        <th class="num dv sortable" data-col="11" data-def="asc" style="font-weight:600">同类排名*<span class="sort-ind"></span></th>
+        <th class="num dv sortable" data-col="12" style="font-weight:600">近3年收益*<span class="sort-ind"></span></th>
+        <th class="num dv sortable" data-col="13" data-def="asc" style="font-weight:600">同类排名*<span class="sort-ind"></span></th>
+        <th>备注</th>
+      </tr></thead>
+      <tbody>
+      {% for p in rows %}
+      {% set yr = (p.metrics or {}).ytd %}
+      {% set y1 = (p.metrics or {}).y1 %}
+      {% set y3 = (p.metrics or {}).y3 %}
+      {% set rk = p.ranks or {} %}
+    <tr data-name="{{ (p.name ~ ' ' ~ (p.product_code or '') ~ ' ' ~ (p.fund_manager or ''))|lower }}" data-manager="{{ p.manager_company }}" data-type="{{ p.product_type or '' }}" data-style="{{ p.style_label or '' }}" data-pool="{{ p.pool_label or '' }}">
+        <td class="mono"><a href="/product/{{ p.pkey|urlencode }}">{{ p.product_code or '—' }}</a></td>
+        <td><a href="/product/{{ p.pkey|urlencode }}">{{ p.name }}</a></td>
+        <td><a href="/manager/{{ p.manager_company|urlencode }}">{{ p.manager_company }}</a></td>
+        <td>{{ p.fund_manager or '—' }}</td>
+        <td><span class="tag tag-gray">{{ p.product_type or '—' }}</span></td>
+        <td>
+          {% if p.style_label %}<span class="tag tag-dv" style="font-weight:700">{{ p.style_label }}</span>{% else %}—{% endif %}
+          {% if p.sector_pref %}<br><span class="tag tag-blue" title="近 2 年该板块回归占比 ≥40% 的周占 {{ p.sector_pref.hit_pct }}%（均值 {{ p.sector_pref.avg_share }}%）">偏好 {{ p.sector_pref.sector }}</span>{% endif %}
+        </td>
+        <td>
+          {% if p.pool_label == '优选池' %}<span class="tag tag-green" style="font-weight:700">优选池</span>
+          {% elif p.pool_label == '限投池' %}<span class="tag tag-amber" style="font-weight:700">限投池</span>
+          {% elif p.pool_label == '禁投池' %}<span class="tag tag-red" style="font-weight:700">禁投池</span>
+          {% elif p.pool_label %}<span class="tag tag-gray">常规池</span>
+          {% else %}—{% endif %}
+        </td>
+        {% set sz = (((p.nav or {}).net_value_end or 0) / 1e8) | round(2) %}
+        <td class="num dv" data-n="{{ sz if sz > 0 else '' }}" style="font-weight:600"
+            title="{{ report_period }} 季报资产净值（亿元）{{ '，未披露' if sz <= 0 else '' }}">{{ '%.2f'|format(sz) if sz > 0 else '—' }}</td>
+        <td class="num dv {{ 'pos' if yr and yr.ret_pct and yr.ret_pct > 0 else ('neg' if yr and yr.ret_pct is not none) }}" style="font-weight:600" data-n="{{ yr.ret_pct if yr and yr.ret_pct is not none else '' }}" title="净值口径 {{ yr.base_date if yr else '' }} → {{ yr.as_of if yr else '' }}{% if yr and yr.partial %}（当年内成立，从首个净值日起算）{% endif %}">{{ yr.ret_pct|pct if yr else '—' }}</td>
+        {% set r1 = rk.ytd %}
+        <td class="num dv" data-n="{{ r1[0] if r1 else '' }}" title="{{ '同类 %d 只中排第 %d' % (r1[1], r1[0]) if r1 else '' }}">{{ '%d/%d' % (r1[0], r1[1]) if r1 else '—' }}</td>
+        <td class="num dv {{ 'pos' if y1 and y1.ret_pct and y1.ret_pct > 0 else ('neg' if y1 and y1.ret_pct is not none) }}" style="font-weight:600" data-n="{{ y1.ret_pct if y1 and y1.ret_pct is not none else '' }}">{{ y1.ret_pct|pct if y1 else '—' }}</td>
+        {% set r2 = rk.y1 %}
+        <td class="num dv" data-n="{{ r2[0] if r2 else '' }}" title="{{ '同类 %d 只中排第 %d' % (r2[1], r2[0]) if r2 else '' }}">{{ '%d/%d' % (r2[0], r2[1]) if r2 else '—' }}</td>
+        {% set y3r = y3.ret_pct if y3 else none %}
+        <td class="num dv {{ 'pos' if y3r and y3r > 0 else ('neg' if y3r is not none) }}" style="font-weight:600" data-n="{{ y3r if y3r is not none else '' }}">{{ y3r|pct if y3 else '—' }}</td>
+        {% set r3 = rk.y3 %}
+        <td class="num dv" data-n="{{ r3[0] if r3 else '' }}" title="{{ '同类 %d 只中排第 %d' % (r3[1], r3[0]) if r3 else '' }}">{{ '%d/%d' % (r3[0], r3[1]) if r3 else '—' }}</td>
+        <td>
+          {% set pr = pool_reason.get((p.product_code or '')|upper) if pool_reason else None %}
+          {% if p.pool_label == '限投池' and pr %}
+            <a href="javascript:void(0)" class="pool-why" data-code="{{ (p.product_code or '')|upper }}">查看原因</a>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="sub" style="margin-top:10px">* <span class="dv" style="font-weight:600">深蓝色</span>列为模型测算值：收益按 iFinD 复权净值（分红再投资）逐日计算，统一截至 {{ nav_as_of or '最新净值日' }}；今年以来从上年末最后一个净值日起算，当年内成立的产品从其首个净值日起算，悬停可见区间。同类排名=同产品类型内非清算产品收益名次。最新规模={{ report_period or '最新' }}季报披露的期末资产净值，未披露季报的产品显示"—"。投资经理=Wind 全部年金养老金映射（现任）；产品池=招商银行养老金产品评级名单（20260630）。两数据源未覆盖的产品（多为货币/存款/债权计划型）显示"—"。</p>
+</div>
+
+<style>
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--primary-d)}
+.sort-ind{font-size:9px;color:#94a3b8;margin-left:2px}
+.pool-why{font-size:12px;color:#b91c1c;font-weight:600}
+#why-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;display:none}
+#why-modal{position:fixed;z-index:91;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:min(560px,92vw);max-height:80vh;overflow-y:auto;background:#fff;border-radius:12px;
+  padding:18px 22px;display:none;box-shadow:0 18px 48px rgba(0,0,0,.25)}
+#why-modal h3{font-size:15px;color:#991b1b;margin-bottom:4px}
+#why-modal .wsub{font-size:12px;color:#6b7280;margin-bottom:10px}
+#why-modal .wfac{border:1px solid #fde2e2;background:#fff7f7;border-radius:8px;
+  padding:9px 12px;margin:8px 0}
+#why-modal .wfac b{color:#b91c1c}
+#why-modal .wfac .wd{font-size:12.5px;color:#475569;margin-top:3px;line-height:1.6}
+#why-modal .wex{font-size:12.5px;color:#334155;background:#f8faf9;border-radius:8px;
+  padding:9px 12px;margin-top:10px;line-height:1.8}
+#why-modal .wclose{position:absolute;top:10px;right:14px;cursor:pointer;
+  font-size:18px;color:#94a3b8}
+</style>
+
+<script src="/static/xlsx.mini.min.js"></script>
+<div id="why-mask"></div>
+<div id="why-modal"><span class="wclose">×</span><div id="why-body"></div></div>
+<script>
+const POOL_REASON={{ (pool_reason or {})|tojson }};
+
+/* ---------------- 限投池原因弹层 ---------------- */
+(function(){
+  const mask=document.getElementById('why-mask'),
+        modal=document.getElementById('why-modal'),
+        body=document.getElementById('why-body'),
+        close=modal.querySelector('.wclose');
+  function hide(){mask.style.display='none';modal.style.display='none';}
+  close.addEventListener('click',hide);
+  mask.addEventListener('click',hide);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+  document.querySelectorAll('.pool-why').forEach(a=>{
+    a.addEventListener('click',()=>{
+      const r=POOL_REASON[a.dataset.code];
+      if(!r){alert('暂无该产品的入池原因数据');return;}
+      let h=`<h3>${r.name||a.dataset.code} · 限投池</h3>
+        <div class="wsub">入池原因基于同类（${r.type||'—'}）业绩指标排名，排名时点 ${r.asof||''}；下列为排名最落后的 3 项指标</div>`;
+      if(r.note){
+        h+=`<div class="wfac"><div class="wd">${r.note}</div></div>`;
+      }
+      (r.factors||[]).forEach(f=>{
+        h+=`<div class="wfac"><b>${f.factor}（${f.period}）· ${f.pct_txt}</b>
+          <div class="wd">${f.desc}</div></div>`;
+      });
+      const e=r.extra;
+      if(e){
+        let rows=[];
+        if(e.eq_now!=null)rows.push(`最新权益仓位 ${e.eq_now}%（近1年均值 ${e.eq_mean_1y}%）`);
+        if(e.style)rows.push(`持仓风格：${e.style}`);
+        if(e.sectors&&e.sectors.length)rows.push('权益部分行业集中于 '+e.sectors.map(s=>s[0]+' '+s[1]+'%').join('、'));
+        if(rows.length)h+=`<div class="wex"><b>配置画像（回归测算）</b><br>${rows.join('<br>')}</div>`;
+      }
+      const at=r.attr;
+      if(at){
+        let ls=[];
+        if(at.c_eq!=null)ls.push(`仓位效应约 <b>${at.c_eq>=0?'+':''}${at.c_eq.toFixed(1)}pp</b>（平均仓位 ${at.eq_p==null?'—':at.eq_p.toFixed(0)+'%'} vs 同类 ${at.eq_peer==null?'—':at.eq_peer.toFixed(0)+'%'}，市场同期 +31.5%）`);
+        if(at.c_ind!=null){
+          ls.push(`行业配置效应约 <b>${at.c_ind>=0?'+':''}${at.c_ind.toFixed(1)}pp</b>${at.main==='行业配置'?'（主因）':''}`);
+          (at.ind_detail||[]).forEach(d=>ls.push(`· ${d}`));
+        }
+        if(at.c_style!=null)ls.push(`风格效应约 <b>${at.c_style>=0?'+':''}${at.c_style.toFixed(1)}pp</b>（成长占比 ${at.g_p==null?'—':at.g_p.toFixed(0)+'%'} vs 同类 ${at.g_peer==null?'—':at.g_peer.toFixed(0)+'%'}，期间成长跑赢价值）`);
+        if(at.resid!=null)ls.push(`其余（选股/交易/时点）合计约 ${at.resid>=0?'+':''}${at.resid.toFixed(1)}pp`);
+        let concl=at.main?`业绩落后主要源于<b>${at.main}</b>。`:'';
+        if(at.main==='行业配置'&&at.ind_detail&&at.ind_detail.length)
+          concl=`业绩落后主要源于<b>行业错配</b>（${at.ind_detail.map(d=>d.split('（')[0]).join('、')}）。`;
+        else if(at.main==='仓位')concl=`业绩落后主要源于<b>仓位偏低</b>（牛市中仓位不足）。`;
+        else if(at.main==='风格')concl=`业绩落后主要源于<b>风格错配</b>。`;
+        h+=`<div class="wex"><b>业绩归因（模型测算，vs 同类平均配置 · 近1年${r.lag_1y!=null?'，收益落后同类中位 '+r.lag_1y+'pp':''}）</b><br>${ls.join('<br>')}<br>${concl}</div>`;
+      }
+      body.innerHTML=h;
+      mask.style.display='block';modal.style.display='block';
+    });
+  });
+})();
+</script>
+<script>
+/* ---------------- 明细表列排序 ---------------- */
+(function(){
+  const tb=document.querySelector('#detail-table tbody');
+  if(!tb)return;
+  const ths=document.querySelectorAll('#detail-table th.sortable');
+  let curCol=null, curDir=0;
+  ths.forEach(th=>{
+    th.addEventListener('click',()=>{
+      const col=+th.dataset.col;
+      const defDir=th.dataset.def==='asc'?1:-1;  // 排名列默认升序（1=最好）
+      curDir=(curCol===col)?-curDir:defDir;
+      curCol=col;
+      ths.forEach(t=>t.querySelector('.sort-ind').textContent='');
+      th.querySelector('.sort-ind').textContent=curDir<0?'▼':'▲';
+      const rows=[...tb.querySelectorAll('tr')];
+      rows.sort((r1,r2)=>{
+        const v1=parseFloat(r1.children[col].dataset.n), v2=parseFloat(r2.children[col].dataset.n);
+        const e1=isNaN(v1), e2=isNaN(v2);
+        if(e1&&e2)return 0; if(e1)return 1; if(e2)return -1;  // 空值恒在底部
+        return (v1-v2)*curDir;
+      });
+      rows.forEach(r=>tb.appendChild(r));
+    });
+  });
+})();
+
+/* ---------------- 下载 Excel（当前筛选+排序结果） ---------------- */
+(function(){
+  const btn=document.getElementById('btn-xlsx');
+  if(!btn)return;
+  btn.addEventListener('click',()=>{
+    if(typeof XLSX==='undefined'){alert('Excel 组件未加载，请刷新页面重试');return;}
+    const num=td=>{const v=parseFloat(td.dataset.n);return isNaN(v)?'':v;};
+    const head=['产品代码','产品名称','投管人名称','投资经理','类型','风格','产品池',
+                '最新规模(亿元)','今年以来收益%','今年以来同类排名','近1年收益%','近1年同类排名',
+                '近3年收益%','近3年同类排名','限投原因'];
+    const rows=[head];
+    document.querySelectorAll('#detail-table tbody tr').forEach(tr=>{
+      if(tr.style.display==='none')return;            // 静态版前端筛选隐藏行
+      const c=tr.children;
+      const why=c[14]?c[14].textContent.trim():'';
+      rows.push([c[0].textContent.trim(),c[1].textContent.trim(),c[2].textContent.trim(),
+                 c[3].textContent.trim(),c[4].textContent.trim(),
+                 c[5].textContent.trim().replace(/\s+/g,' '),c[6].textContent.trim(),
+                 num(c[7]),num(c[8]),num(c[9]),num(c[10]),num(c[11]),num(c[12]),num(c[13]),
+                 why==='查看原因'?'见弹层（指标排名后20%）':'']);
+    });
+    const ws=XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols']=[{wch:10},{wch:36},{wch:24},{wch:14},{wch:10},{wch:14},{wch:9},
+                 {wch:13},{wch:14},{wch:16},{wch:12},{wch:14},{wch:12},{wch:14},{wch:22}];
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,'产品库');
+    const d=new Date(),ymd=(''+d.getFullYear())+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+    XLSX.writeFile(wb,'养老金产品库_'+ymd+'.xlsx');
+  });
+})();
+</script>
+{% endblock %}

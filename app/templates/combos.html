@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}我的组合画像{% endblock %}
+{% block nav_combos %}active{% endblock %}
+{% block extra_css %}
+<style>
+.kpi .v.big{font-size:26px}
+.sector-bar{display:flex;height:18px;border-radius:4px;overflow:hidden;min-width:220px}
+.sector-chip{display:inline-block;padding:3px 10px;border-radius:6px;font-size:12px;margin:2px 4px 2px 0}
+.ov{font-weight:700}
+.ov.pos{color:var(--red)}
+.ov.neg{color:var(--green)}
+.combo-card{border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:12px 0;background:#fbfcfe}
+.combo-card h3{margin:0 0 6px}
+.sec-row td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.sec-row td:first-child{white-space:nowrap}
+.mini-bar{background:#eef2f7;border-radius:3px;height:10px;overflow:hidden;display:inline-block;width:70px;vertical-align:middle}
+.mini-fill{display:block;height:10px;background:var(--primary)}
+.brk-chip{display:inline-block;padding:3px 10px;border-radius:6px;font-size:12px;margin:2px 4px 2px 0;background:#f1f5f9;color:#334155}
+.tc-list{font-size:12px;color:var(--muted);line-height:1.9}
+.note{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;color:#92400e;font-size:13px;line-height:1.7}
+.hk-chip{background:#e2e8f0;color:#475569}
+</style>
+{% endblock %}
+{% block content %}
+<h1>我的组合画像 <span class="sub">穿透权益仓位 · 板块分布 · 相对中证800超低配 · {{ ckpi.n_plans }} 个计划 {{ ckpi.n_combos }} 个组合</span></h1>
+
+{% if not plans %}
+<div class="card"><h2>暂无数据</h2><p class="muted">combo_profile.json 尚未生成，请运行 scripts/build_combo_profile.py。</p></div>
+{% else %}
+
+{# ---------- 概览 KPI ---------- #}
+<div class="card">
+  <div class="grid g4">
+    <div class="kpi"><div class="v big">{{ ckpi.n_combos }}</div><div class="l">组合数（{{ ckpi.n_plans }} 个计划）</div></div>
+    <div class="kpi"><div class="v big">{{ ckpi.eq_avg }}%</div><div class="l">穿透权益仓位均值</div></div>
+    <div class="kpi"><div class="v big">{{ ckpi.eq_min }}% ~ {{ ckpi.eq_max }}%</div><div class="l">权益仓位范围</div></div>
+    <div class="kpi"><div class="v big">中证800</div><div class="l">板块基准（2026-09-30）</div></div>
+  </div>
+  <div class="note" style="margin-top:14px">
+    <b>穿透口径</b>：直投股票按申万一级行业→8大板块（100%权益）；养老金产品按画像库回归口径（60日净值回归的权益仓位与行业暴露，季报补充）；公募主动基金按 2026 半年报全量持仓行业+半年报股票仓位；宽基 ETF 按跟踪指数成分行业，主题/行业 ETF 按板块映射；港股敞口（港股通 ETF / 港股养老金产品 / 主动基金港股部分）单列不并入 8 板块；可转债、债券、存款、货币类不计权益。板块分布按 A 股权益归一化，超低配 = 组合板块占比 − 中证800 板块占比。
+  </div>
+</div>
+
+{# ---------- 组合总览表 ---------- #}
+<div class="card">
+  <h2>组合总览 <span class="sub">权益仓位与板块超低配速览</span></h2>
+  <div class="tsv">
+  <table>
+    <thead><tr>
+      <th>计划 / 组合</th><th class="num">权益仓位</th><th class="num">其中港股</th>
+      <th>A股板块分布（权益口径）</th><th class="num">最大超配</th><th class="num">最大低配</th>
+    </tr></thead>
+    <tbody>
+    {% set colors = {'TMT':'#0b4fa8','制造':'#0891b2','周期':'#b45309','金融地产':'#7c3aed','消费':'#d97706','医药':'#059669','公用事业':'#db2777','综合':'#94a3b8','港股':'#64748b'} %}
+    {% for c in plans %}
+    {% set vs = c.vs800 %}
+    {% set top_ov = vs.items()|sort(attribute='1')|last %}
+    {% set bot_ov = vs.items()|sort(attribute='1')|first %}
+    <tr>
+      <td><a href="/combo/{{ c.slug }}"><b>{{ c.combo }}</b></a><br><span class="muted" style="font-size:12px">{{ c.plan|truncate(22) }}</span></td>
+      <td class="num"><b>{{ c.eq_total }}%</b></td>
+      <td class="num">{% if c.eq_hk > 0.05 %}{{ c.eq_hk }}%{% else %}-{% endif %}</td>
+      <td>
+        {% if c.eq_a > 0 %}
+        <div class="sector-bar">
+          {% for s, v in c.sec_pct.items() %}
+          <div style="width:{{ v }}%;background:{{ colors.get(s,'#94a3b8') }}" title="{{ s }} {{ v }}%"></div>
+          {% endfor %}
+        </div>
+        {% else %}<span class="muted">纯固收</span>{% endif %}
+      </td>
+      <td class="num">{% if top_ov[1] > 0.5 %}<span class="ov pos">{{ top_ov[0] }} +{{ top_ov[1] }}</span>{% else %}-{% endif %}</td>
+      <td class="num">{% if bot_ov[1] < -0.5 %}<span class="ov neg">{{ bot_ov[0] }} {{ bot_ov[1] }}</span>{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{# ---------- 分计划明细 ---------- #}
+{% for plan_name, items in plans|groupby('plan') %}
+<div class="card">
+  <h2>{{ plan_name }} <span class="sub">{{ items|length }} 个组合</span></h2>
+  {% for c in items %}
+  <div class="combo-card">
+    <h3>{{ c.combo }} <span class="sub">持仓明细 {{ c.n_hold }} 条</span>
+        <a href="/combo/{{ c.slug }}" style="float:right;font-size:13px;font-weight:400">持仓详情（逐产品收益/排名/行业）→</a></h3>
+    <div class="grid g4" style="margin-bottom:10px">
+      <div class="kpi"><div class="v">{{ c.eq_total }}%</div><div class="l">穿透权益仓位</div></div>
+      <div class="kpi"><div class="v">{{ c.eq_a }}%</div><div class="l">A股权益</div></div>
+      <div class="kpi"><div class="v">{{ c.eq_hk }}%</div><div class="l">港股敞口</div></div>
+      <div class="kpi"><div class="v">{{ c.sec_pct.get('TMT', 0) }}%</div><div class="l">TMT 占比</div></div>
+    </div>
+
+    {% if c.eq_a > 0 %}
+    <div class="grid g2">
+      <div>
+        <div class="sub" style="margin-bottom:6px">板块分布 vs 中证800（A股权益口径，单位 %，差值为超配+/低配− pp）</div>
+        <table>
+          <thead><tr><th>板块</th><th class="num">组合</th><th class="num">中证800</th><th class="num">超低配</th><th></th></tr></thead>
+          <tbody>
+          {% set keys = ['TMT','制造','周期','金融地产','消费','医药','公用事业','综合'] %}
+          {% set maxp = c.sec_pct.values()|max if c.sec_pct else 1 %}
+          {% for s in keys %}
+          {% set p = c.sec_pct.get(s, 0) %}
+          {% set b = bench.get(s, 0) %}
+          {% set d = c.vs800.get(s, 0) %}
+          <tr class="sec-row">
+            <td><span class="sector-chip" style="background:{{ colors.get(s,'#94a3b8') }}1a;color:{{ colors.get(s,'#475569') }}">{{ s }}</span></td>
+            <td class="num">{{ p|round(1) }}</td>
+            <td class="num muted">{{ b|round(1) }}</td>
+            <td class="num">{% if d > 0.05 %}<span class="ov pos">+{{ d }}</span>{% elif d < -0.05 %}<span class="ov neg">{{ d }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+            <td><span class="mini-bar"><span class="mini-fill" style="width:{{ (p / maxp * 100)|round(0) }}%"></span></span></td>
+          </tr>
+          {% endfor %}
+          {% if c.eq_hk > 0.05 %}
+          <tr class="sec-row">
+            <td><span class="sector-chip hk-chip">港股（未细分）</span></td>
+            <td class="num">{{ ((c.eq_hk / c.eq_a) * 100)|round(1) }}</td>
+            <td class="num muted">—</td>
+            <td class="num muted">不计入对比</td>
+            <td></td>
+          </tr>
+          {% endif %}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <div class="sub" style="margin-bottom:6px">大类构成（占组合净值 %）</div>
+        <div>
+          {% for k, v in c.brk.items() %}
+          <span class="brk-chip">{{ k }} {{ v }}%</span>
+          {% endfor %}
+        </div>
+        <div class="sub" style="margin:14px 0 6px">权益贡献 Top 品种（占组合净值 %）</div>
+        <div class="tc-list">
+          {% for name, w in c.top_contrib %}
+          {% if w > 0.05 %}{{ loop.index }}. {{ name }} <b>{{ w }}%</b><br>{% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <p class="muted">固收型组合：无权益敞口。大类构成：
+      {% for k, v in c.brk.items() %}<span class="brk-chip">{{ k }} {{ v }}%</span>{% endfor %}
+    </p>
+    {% endif %}
+    {% if c.unallocated_eq > 0.5 %}
+    <p class="muted" style="font-size:12px;margin:6px 0 0">注：约 {{ c.unallocated_eq }}% 权益敞口行业未穿透（未收录或无行业数据产品）。</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+
+<div class="note">
+  <b>已知口径边界</b>：① 可转换债（含转债 ETF）不计权益敞口；② 债券型基金中的二级债基股票仓位未穿透（整体影响约 1-2pp）；③ 部分产品不在三季报画像库内（如易方达泰富股票型，1 个组合权重 1.47%），其权益敞口按 0 计；④ 港股部分单列不参与与中证800（纯A股指数）的对比；⑤ ETF 主题类按板块映射近似，宽基按指数成分精确穿透。
+</div>
+{% endif %}
+{% endblock %}

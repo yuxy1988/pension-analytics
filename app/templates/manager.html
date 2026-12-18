@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<p class="sub"><a href="/">产品总览</a> / {{ name }}</p>
+<h1>{{ name }} <span class="sub">投管人画像</span></h1>
+
+{% if ms %}
+<div class="grid g2">
+  <div class="kpi"><div class="v">{{ ms.products }}</div><div class="l">管理产品数</div></div>
+  <div class="kpi"><div class="v">{{ ms.equity_products }}</div><div class="l">含股票持仓产品（可画像）</div></div>
+</div>
+{% endif %}
+
+{% if mg.style_dist %}
+{% set sd = mg.style_dist %}
+{% set sd_total = sd['成长'] + sd['均衡'] + sd['价值'] %}
+<div class="card" style="margin-top:14px">
+  <h2>股票型产品风格分布 <span class="sub dv" style="font-weight:600">（衍生）最新一期成长/价值双因子回归成长占比分类：&gt;55% 成长、&lt;45% 价值、其余均衡 · 共 {{ sd_total }} 只</span></h2>
+  <div style="display:flex;height:26px;border-radius:6px;overflow:hidden;margin:10px 0;font-size:12px;color:#fff;text-align:center;line-height:26px">
+    {% if sd['成长'] %}<div style="width:{{ (sd['成长']/sd_total*100)|round(1) }}%;background:#dc2626">成长 {{ sd['成长'] }}只 {{ (sd['成长']/sd_total*100)|round(0)|int }}%</div>{% endif %}
+    {% if sd['均衡'] %}<div style="width:{{ (sd['均衡']/sd_total*100)|round(1) }}%;background:#64748b">均衡 {{ sd['均衡'] }}只 {{ (sd['均衡']/sd_total*100)|round(0)|int }}%</div>{% endif %}
+    {% if sd['价值'] %}<div style="width:{{ (sd['价值']/sd_total*100)|round(1) }}%;background:#16a34a">价值 {{ sd['价值'] }}只 {{ (sd['价值']/sd_total*100)|round(0)|int }}%</div>{% endif %}
+  </div>
+  <p class="sub" style="font-size:12px">成长 {{ sd['成长'] }} 只（{{ (sd['成长']/sd_total*100)|round(1) }}%） · 均衡 {{ sd['均衡'] }} 只（{{ (sd['均衡']/sd_total*100)|round(1) }}%） · 价值 {{ sd['价值'] }} 只（{{ (sd['价值']/sd_total*100)|round(1) }}%）</p>
+</div>
+{% endif %}
+
+{% if curve_svgs %}
+<div class="card">
+  <h2>分类型平均累计收益率 <span class="sub dv" style="font-weight:600">（衍生，模型测算）旗下产品日收益简单平均后累计，对比类型基准与全市场同类中位数（每周更新一次）· 各区间起点均=100</span></h2>
+  <div id="crvrange" style="display:flex;gap:6px;margin:8px 0">
+    {% for k, lb in [('y3','近3年'), ('y5','近5年'), ('all','全部')] %}
+    <button data-k="{{ k }}" style="padding:4px 12px;border:1px solid #1a5fb4;border-radius:14px;font-size:12px;cursor:pointer;background:{{ '#1a5fb4' if k == 'all' else '#fff' }};color:{{ '#fff' if k == 'all' else '#1a5fb4' }}">{{ lb }}</button>
+    {% endfor %}
+  </div>
+  {% for g in ('股票型', '混合型', '固定收益型') %}
+  {% if curve_svgs.get(g) %}
+  <h3 style="margin:14px 0 4px;font-size:14px">{{ g }}（{{ mg.curves[g].n }} 只，基准：{{ mg.curves[g].bench_name }}）</h3>
+  {% for k, lb in [('y3','近3年'), ('y5','近5年'), ('all','全部')] %}
+  {% if curve_svgs[g].get(k) %}
+  <div class="crv" data-k="{{ k }}" style="display:{{ 'block' if k == 'all' else 'none' }}">{{ curve_svgs[g][k]|safe }}</div>
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+  {% endfor %}
+  <p class="sub" style="margin-top:6px;font-size:12px">蓝线=本投管人平均 · 灰线=类型基准 · 橙线=全市场同类产品中位数。每条曲线在所选区间起点重标为 100（累计净值口径，虚线 100 = 区间起点），便于跨区间比较相对表现；产品自成立日起计入平均，新股基建仓期可能拖低早期曲线。</p>
+</div>
+<script>
+(function(){
+  const box=document.getElementById('crvrange');
+  if(!box) return;
+  box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    box.querySelectorAll('button').forEach(x=>{
+      const on=x.dataset.k===b.dataset.k;
+      x.style.background=on?'#1a5fb4':'#fff'; x.style.color=on?'#fff':'#1a5fb4';
+    });
+    document.querySelectorAll('.crv').forEach(d=>{
+      d.style.display=d.dataset.k===b.dataset.k?'block':'none';
+    });
+  }));
+})();
+</script>
+{% endif %}
+
+{% if mg.roll1y %}
+<div class="card">
+  <h2>最新滚动 1 年收益率 · 投管人间分位 <span class="sub dv" style="font-weight:600">（衍生）旗下该类型产品等权组合最近 243 个交易日收益率，在全部投管人中的位置</span></h2>
+  <table>
+    <tr><th>类型</th><th class="num">最新滚动1年收益</th><th class="num">投管人排名</th><th style="width:45%">分位数（越高越好）</th></tr>
+    {% for g in ('股票型', '混合型', '固定收益型') %}
+    {% if mg.roll1y.get(g) %}
+    {% set r = mg.roll1y[g] %}
+    <tr>
+      <td>{{ g }}</td>
+      <td class="num {{ 'pos' if r.med > 0 else 'neg' }}">{{ r.med|num(2) }}%</td>
+      <td class="num">第 {{ r.rank }} / {{ r.n }} 家</td>
+      <td><span class="bar-wrap" style="width:95%"><span class="bar" style="width:{{ r.pct|round(0)|int }}%"></span></span> <span class="sub">{{ r.pct|num(0) }}%</span></td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+  </table>
+  {% if roll_ts_svgs %}
+  <h3 style="margin:16px 0 4px;font-size:14px">分位数历史走势（%，虚线 50% 为投管人中位水平，悬停可查看各时点数值）</h3>
+  {% for g in ('股票型', '混合型', '固定收益型') %}
+  {% if roll_ts_svgs.get(g) %}
+  <p class="sub" style="margin:8px 0 2px;font-size:12px;font-weight:600">{{ g }}</p>
+  {{ roll_ts_svgs[g]|safe }}
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+  <p class="sub" style="margin-top:6px;font-size:12px">分位数口径：按最新时点滚动 1 年收益在当日有数据的投管人中从高到低排序，100% = 第 1 名，与下方历史走势图的最后一个时点同口径；要求至少 30 个滚动窗口才参与；历史时序中早期样本不足 3 家投管人的时点不显示。</p>
+</div>
+{% endif %}
+
+{% if eq_ind_svg %}
+<div class="card">
+  <h2>股票型产品历史板块分布 <span class="sub dv" style="font-weight:600">（衍生）31 个申万一级行业按 sector_map 聚合为 8 大板块，每期归一化为 100%，颜色按最新权重降序（与总览页同口径）</span></h2>
+  {{ eq_sec_svg|safe }}
+  <h2 style="margin-top:14px">股票型产品历史行业分布 <span class="sub dv" style="font-weight:600">（衍生）{{ mg.eq_ind.n }} 只股票型（含专项）产品的申万一级行业回归权重逐期等权平均，全部 31 个行业、每期归一化为 100%，颜色按最新权重降序（与总览页同口径）</span></h2>
+  {{ eq_ind_svg|safe }}
+  <p class="sub" style="margin-top:4px;font-size:12px">滚动 60 日窗口内 5 日累计（周度重叠）收益的时间加权非负 ElasticNet（L1/L2 各半）回归，回归元：31 个公募重仓行业组合 + 中证转债指数（转债 β 不计入权益仓位）。估计值为模型结果，仅供参考。</p>
+</div>
+{% endif %}
+
+{% if mix_pos_svg %}
+<div class="card">
+  <h2>混合型产品平均估计仓位 <span class="sub dv" style="font-weight:600">（衍生）{{ mg.mix_pos.n }} 只混合型产品估计权益仓位逐期等权平均（最新 {{ mg.mix_pos.latest|num(1) }}%，虚线为混合型契约上限 40%）</span></h2>
+  {{ mix_pos_svg|safe }}
+</div>
+{% endif %}
+
+{% if dev_rows %}
+<div class="card">
+  <style>
+  th.sortable{cursor:pointer;user-select:none}
+  th.sortable:hover{color:var(--primary-d)}
+  .sort-ind{font-size:9px;color:#94a3b8;margin-left:2px}
+  </style>
+  <h2>重仓股行业结构 · 超低配 <span class="sub dv" style="font-weight:600">（衍生·{{ period }} 季报前十大）先把每只产品前十大重仓的行业占比换算成合计 100%（消除仓位高低差异），再简单平均；偏离 = 重仓结构 − 基准（单位 %），点击表头可排序</span></h2>
+  <div id="devrange" style="display:flex;gap:6px;margin:8px 0">
+    <button data-k="800" style="padding:4px 12px;border:1px solid #1a5fb4;border-radius:14px;font-size:12px;cursor:pointer;background:#1a5fb4;color:#fff">基准：中证800</button>
+    <button data-k="peer" style="padding:4px 12px;border:1px solid #1a5fb4;border-radius:14px;font-size:12px;cursor:pointer;background:#fff;color:#1a5fb4">基准：投管人平均</button>
+  </div>
+  {% for bk, dk, blabel in [('b800','d800','中证800'), ('bpeer','dpeer','投管人平均')] %}
+  <div class="devb" data-k="{{ '800' if bk == 'b800' else 'peer' }}" style="display:{{ 'block' if bk == 'b800' else 'none' }}">
+  <table>
+    <thead><tr><th>行业</th><th class="num sortable" data-col="1">重仓占比 <span class="sort-ind"></span></th><th class="num sortable" data-col="2">{{ blabel }} <span class="sort-ind"></span></th><th class="num sortable" data-col="3">偏离 <span class="sort-ind"></span></th><th style="width:38%">低配 ←→ 超配</th></tr></thead>
+    <tbody>
+    {% for r in dev_rows %}
+    <tr>
+      <td>{{ r.ind }}</td>
+      <td class="num" data-n="{{ '%.2f'|format(r.w) }}">{{ r.w|num(1) }}%</td>
+      <td class="num" data-n="{{ '%.2f'|format(r[bk]) }}">{{ r[bk]|num(1) }}%</td>
+      <td class="num {{ 'pos' if r[dk] > 0 else 'neg' }}" style="font-weight:600" data-n="{{ '%.2f'|format(r[dk]) }}">{{ '%+.1f'|format(r[dk]) }}</td>
+      <td>
+        <div style="position:relative;height:14px;background:#f1f5f9;border-radius:3px">
+          <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:#94a3b8"></div>
+          {% if r[dk] > 0 %}
+          <div style="position:absolute;left:50%;top:0;bottom:0;width:{{ (r[dk]/dev_max*50)|round(1) }}%;background:#dc2626;opacity:.85"></div>
+          {% else %}
+          <div style="position:absolute;right:50%;top:0;bottom:0;width:{{ (-r[dk]/dev_max*50)|round(1) }}%;background:#16a34a;opacity:.85"></div>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endfor %}
+  <script>
+  (function(){
+    const box=document.getElementById('devrange');
+    box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+      box.querySelectorAll('button').forEach(x=>{
+        const on=x.dataset.k===b.dataset.k;
+        x.style.background=on?'#1a5fb4':'#fff'; x.style.color=on?'#fff':'#1a5fb4';
+      });
+      document.querySelectorAll('.devb').forEach(d=>{
+        d.style.display=d.dataset.k===b.dataset.k?'block':'none';
+      });
+    }));
+    // 表头排序（两张基准表各自独立）
+    document.querySelectorAll('.devb table').forEach(tbl=>{
+      const tb=tbl.tBodies[0];
+      let curCol=null, curDir=0;
+      tbl.querySelectorAll('th.sortable').forEach(th=>{
+        th.addEventListener('click',()=>{
+          const col=+th.dataset.col;
+          curDir=(curCol===col)?-curDir:-1;  // 默认降序（最大在前），再点切换
+          curCol=col;
+          tbl.querySelectorAll('th.sortable .sort-ind').forEach(s=>s.textContent='');
+          th.querySelector('.sort-ind').textContent=curDir<0?'▼':'▲';
+          const rows=[...tb.querySelectorAll('tr')];
+          rows.sort((r1,r2)=>(parseFloat(r1.children[col].dataset.n)-parseFloat(r2.children[col].dataset.n))*curDir);
+          rows.forEach(r=>tb.appendChild(r));
+        });
+      });
+    });
+  })();
+  </script>
+  <p class="sub" style="margin-top:6px;font-size:12px">红色=超配、绿色=低配，条长按区间内最大偏离归一。基准口径：中证800 行业权重（{{ csi800_ind_date }} 月末自由流通市值加权）；投管人平均 = 全部有重仓数据的投管人归一化结构的等权平均。按相对中证800 偏离绝对值取前 18 个行业。前十大重仓仅覆盖部分持仓，结果反映重仓股集中配置方向，不代表全部持仓。</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>产品列表</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>代码</th><th>产品名称</th><th>类型</th><th>投资经理</th>
+        <th class="num">今年以来</th><th class="num">权益仓位</th><th class="dv" style="font-weight:600">风格*</th><th class="num dv" style="font-weight:600">加权PE*</th><th class="num dv" style="font-weight:600">模拟区间收益*</th>
+      </tr></thead>
+      <tbody>
+      {% for p in prods %}
+      {% set yr = ((p.metrics or {}).ytd or {}).ret_pct %}
+      {% set sr = (p.top10_metrics or {}).sim_return_since %}
+      <tr>
+        <td class="mono"><a href="/product/{{ p.pkey|urlencode }}">{{ p.product_code or '—' }}</a></td>
+        <td><a href="/product/{{ p.pkey|urlencode }}">{{ p.name }}</a></td>
+        <td><span class="tag tag-gray">{{ p.product_type or '—' }}</span></td>
+        <td class="muted">{{ p.fund_manager or '—' }}</td>
+        <td class="num {{ 'pos' if yr and yr > 0 else ('neg' if yr is not none) }}">{{ yr|pct }}</td>
+        <td class="num">{{ (p.allocation or {}).equity|num(1) }}%</td>
+        <td>{% if p.style_label %}<span class="tag tag-dv" style="font-weight:700">{{ p.style_label }}</span>{% endif %}</td>
+        <td class="num dv">{{ (p.top10_metrics or {}).weighted_pe|num(1) }}</td>
+        <td class="num dv {{ 'pos' if sr and sr > 0 else ('neg' if sr is not none) }}" style="font-weight:600">{{ sr|pct }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if msim %}
+  <p class="sub" style="margin-top:10px">* 模拟区间收益：前十大股票 {{ msim.dates[0] }} → {{ msim.dates[-1] }} 市值加权涨跌，非产品实际收益。</p>
+  {% endif %}
+</div>
+{% endblock %}

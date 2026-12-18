@@ -1,0 +1,6 @@
+# 部署到服务器后：把下方域名换成你的域名（Caddy 自动签 HTTPS）
+# 无域名阶段可先用端口占位——本地冒烟不经过 Caddy
+:80 {
+	encode gzip
+	reverse_proxy app:8000
+}
