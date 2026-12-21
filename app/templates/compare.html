@@ -661,6 +661,8 @@ $('risk-tabs').addEventListener('click',function(e){
 
 /* ================= 组合分析 ================= */
 var PF=[], pfW='ytd', pfScope='type', pfLtR='all', pfIndView='ind';
+/* 全市场基金排名（股票型+混合型，fund_rank 任务产出，异步加载） */
+var MKT=null, MKT_ERR=false, MKT_LOADING=false;
 var CAT_MAP={'股票型':'权益','混合型':'混合','固定收益型':'固收','货币型':'货币'};
 var CAT_ORDER=['权益','混合','固收','货币','其他','未匹配'];
 var CAT_COLORS={'权益':'#2563eb','混合':'#d97706','固收':'#16a34a','货币':'#7c3aed','其他':'#94a3b8','未匹配':'#dc2626'};
@@ -799,7 +801,7 @@ function fundDetailHtml(f){
     +'<div><span class="muted" style="font-size:12px">近3年</span><br>'+rc('y3')+'</div></div>'
     +(inds?'<div style="margin:4px 0"><span class="muted" style="font-size:12px">行业分布（占净值%）：</span>'+inds+'</div>':'')
     +(t10?'<table class="mtable"><thead><tr><th>#</th><th>重仓股</th><th>代码</th><th class="num">占净值%</th><th>行业</th></tr></thead><tbody>'+t10+'</tbody></table>':'')
-    +'<p class="muted" style="font-size:11px;margin:6px 0 0">行业/重仓来自2026半年报全量持仓；排名为本站基金宇宙（养老金产品持仓基金，'+(FUNDS?Object.keys(FUNDS).length:0)+'只）内同投资类型排名。</p></div>';
+    +'<p class="muted" style="font-size:11px;margin:6px 0 0">行业/重仓来自2026半年报全量持仓；排名括号内为全市场（股票型+混合型，'+(MKT&&MKT.funds?Object.keys(MKT.funds).length:'全市场')+'只）同投资类型名次'+(MKT?'，截至'+esc(MKT.trade_date||''):'')+'；无全市场数据时为站内基金宇宙内排名。</p></div>';
 }
 function renderPFTable(){
   var h='<thead><tr><th>状态</th><th>代码</th><th>名称</th><th>资产类型</th><th>类型</th><th>管理人/行业</th><th class="num">权重%</th><th class="num">近1年收益</th><th class="num">近3年收益</th><th></th></tr></thead><tbody>';
@@ -862,7 +864,7 @@ function renderPFTable(){
   if(PF.length&&Math.abs(s-100)>0.01)notes.push('权重合计为 '+ (Math.round(s*100)/100) +'%，各分析卡片已按占比自动归一计算；点「按占比归一化」可固化到清单');
   var nm=PF.filter(function(x){return !x.code;}).length;
   if(nm)notes.push(nm+' 条未匹配（红底行），不参与统计');
-  $('pf-note').innerHTML=notes.join('；')||'增删改：行尾 ✕ 删除、直接改权重、上方搜索 / 粘贴 / 上传新增（支持混合持仓）。基金行点击名称展开行业/重仓/排名。养老金产品排名=站内同类型排名，公募基金排名=本站基金宇宙同投资类型排名。组合自动保存在本机浏览器。';
+  $('pf-note').innerHTML=notes.join('；')||'增删改：行尾 ✕ 删除、直接改权重、上方搜索 / 粘贴 / 上传新增（支持混合持仓）。基金行点击名称展开行业/重仓/排名。养老金产品排名=站内同类型排名，公募基金排名=全市场（股票型+混合型）同类型排名，数据每周更新，未就绪时显示站内宇宙排名。组合自动保存在本机浏览器。';
 }
 
 /* ---- 类型分布 ---- */
@@ -949,12 +951,21 @@ function rankIndex(w,scope){
   return out;
 }
 function renderPFRank(){
+  /* 惰性加载全市场排名包；加载完成前先用宇宙排名兜底渲染 */
+  if(!MKT&&!MKT_ERR&&!MKT_LOADING){
+    MKT_LOADING=true;
+    fetchJson('/fund-rank-market.json',2,60000).then(function(d){
+      MKT=(d&&d.funds)?d:null; if(!MKT)MKT_ERR=true; MKT_LOADING=false; renderPFRank();
+    }).catch(function(){MKT_ERR=true;MKT_LOADING=false;renderPFRank();});
+  }
   $('pf-rk-tabs').innerHTML=RK_WINDOWS.map(function(r){
     return '<button class="rtab'+(pfW===r[0]?' on':'')+'" data-w="'+r[0]+'">'+r[1]+'</button>';}).join('');
   $('pf-rk-scope').innerHTML=[['type','同类排名'],['mgr','同投管人旗下排名']].map(function(r){
     return '<button class="rtab'+(pfScope===r[0]?' on':'')+'" data-s="'+r[0]+'">'+r[1]+'</button>';}).join('');
   var idx=rankIndex(pfW,pfScope);
   var ws=pfNormWs();
+  var mktAsOf=MKT?('<span class="muted" style="font-weight:400;font-size:12px">　公募基金排名口径：全市场'+esc((MKT.types&&MKT.types['股票型']||0)+'只股票型+'+(MKT.types&&MKT.types['混合型']||0)+'只混合型')+'同类型，截至'+esc(MKT.trade_date||'')+'</span>'):'';
+  $('pf-rk-scope').innerHTML=$('pf-rk-scope').innerHTML+mktAsOf;
   var h='<thead><tr><th>产品</th><th class="num">权重%</th><th>资产类型</th><th>类型</th><th>管理人</th><th class="num">区间收益</th><th class="num">排名</th><th class="num">分位</th></tr></thead><tbody>';
   var n=0;
   PF.forEach(function(x,i){
@@ -968,21 +979,30 @@ function renderPFRank(){
       nm=plink(p);typ=p.type||'—';mgr=p.mgr||'—';
       klb='养老金产品';
     }else if((kind==='fund'||kind==='etf')&&x.code&&FUNDS&&FUNDS[x.code]){
-      /* 基金/ETF：收益率用 f.rets，排名用基金宇宙数据包预计算的同投资类型排名（f.rank），
-         与养老金产品的 rankIndex 口径不同、互不混排 */
+      /* 基金/ETF：收益率用 f.rets；排名优先全市场口径（股票型+混合型场外基金，MKT.funds.rk），
+         全市场包未加载/无该基金（如 ETF）时回退宇宙排名（f.rank），两者互不混排 */
       var f=FUNDS[x.code];
       ret=(f.rets||{})[pfW];
       var rk=(f.rank||{})[pfW];if(rk)r=rk;
+      var mf=(MKT&&MKT.funds)?MKT.funds[x.code]:null;
+      var mrk=mf?(mf.rk||{})[pfW]:null;
+      var rSrc='';
+      if(mrk){r=mrk;rSrc='mkt';}else if(rk){rSrc='u';}
       nm='<a href="javascript:void 0" class="fund-x" data-i="'+i+'">'+esc(f.name||x.raw)+'</a>';
-      typ=f.type||'—';mgr=f.mgr||'—';
+      typ=(mf&&mf.t)||f.type||'—';mgr=f.mgr||'—';
     }else return;   /* A股直投无历史收益序列，跳过；未匹配行跳过 */
     n++;
     var cls='';
     if(r){var q=r[0]/r[1];if(q<=0.2)cls='rk-top';else if(q>0.8)cls='rk-bottom';}
+    var rkTxt='<span class="muted">—</span>';
+    if(r){
+      var tag=rSrc==='mkt'?' <span class="muted" style="font-size:10px" title="全市场股票型+混合型同类型排名">全市场</span>':(rSrc==='u'?' <span class="muted" style="font-size:10px" title="站内基金宇宙内同投资类型排名">宇宙</span>':'');
+      rkTxt=r[0]+' / '+r[1]+tag;
+    }
     h+='<tr'+(cls?' class="'+cls+'"':'')+'><td>'+nm+'</td>'
       +'<td class="num">'+fnum(ws[i])+'</td><td>'+esc(klb)+'</td><td>'+esc(typ)+'</td><td class="muted">'+esc(mgr)+'</td>'
       +'<td class="num">'+(ret==null?'<span class="muted">无数据</span>':fpct(ret))+'</td>'
-      +'<td class="num">'+(r?r[0]+' / '+r[1]:'<span class="muted">—</span>')+'</td>'
+      +'<td class="num">'+rkTxt+'</td>'
       +'<td class="num">'+(r?Math.round(r[0]/r[1]*100)+'%':'—')+'</td></tr>';
   });
   $('pf-rank').innerHTML=n?h+'</tbody>':'<thead><tr><th>组合为空或成员均无收益数据</th></tr></thead>';

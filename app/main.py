@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db
-from .jobs import nav_sync
+from .jobs import fund_rank, nav_sync
 from .webapp import routes as web_routes
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -80,6 +80,48 @@ def _run_nav_sync():
         )
 
 
+import threading
+
+_fund_rank_lock = threading.Lock()
+
+
+def _run_fund_rank(full: bool = False):
+    """全市场基金排名（job_log 记录，供调度与手动触发共用）"""
+    import json
+    import traceback
+    import datetime
+
+    if not _fund_rank_lock.acquire(blocking=False):
+        log.warning("fund_rank 已在运行，跳过本次触发")
+        return
+    try:
+        with db.get_db() as conn:
+            cur = conn.execute(
+                "INSERT INTO job_log (job, started_at, status) VALUES ('fund_rank', ?, 'running')",
+                (datetime.datetime.now().isoformat(timespec="seconds"),),
+            )
+            job_id = cur.lastrowid
+        try:
+            detail = fund_rank.run(full=full)
+            status = "ok"
+        except Exception:
+            detail = {"error": traceback.format_exc(limit=5)}
+            status = "fail"
+            log.error("fund_rank 失败: %s", detail["error"])
+        with db.get_db() as conn:
+            conn.execute(
+                "UPDATE job_log SET finished_at=?, status=?, detail=? WHERE id=?",
+                (
+                    datetime.datetime.now().isoformat(timespec="seconds"),
+                    status,
+                    json.dumps(detail, ensure_ascii=False),
+                    job_id,
+                ),
+            )
+    finally:
+        _fund_rank_lock.release()
+
+
 app = FastAPI(title="Pension Analytics", lifespan=lifespan)
 
 # Web 静态站（页面 + API）移植：数据层/路由挂载在根路径，保留本文件的 /api/v1/* 与 /health
@@ -95,12 +137,16 @@ def health():
         row = conn.execute(
             "SELECT * FROM job_log WHERE job='nav_sync' ORDER BY id DESC LIMIT 1"
         ).fetchone()
+        row_fr = conn.execute(
+            "SELECT * FROM job_log WHERE job='fund_rank' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
         n_nav = conn.execute("SELECT COUNT(*) c FROM nav").fetchone()["c"]
     return {
         "status": "ok",
         "db": config.DB_PATH,
         "nav_rows": n_nav,
         "last_nav_sync": dict(row) if row else None,
+        "last_fund_rank": dict(row_fr) if row_fr else None,
     }
 
 
