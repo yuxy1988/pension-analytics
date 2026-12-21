@@ -1219,6 +1219,15 @@ def fund_universe_json():
     return _json({})
 
 
+@router.get("/fund-rank-market.json")
+def fund_rank_market_json():
+    """全市场基金（股票型+混合型）区间收益排名数据包（fund_rank 任务产出）"""
+    path = os.path.join(d.EXT, "fund_rank_market.json")
+    if os.path.exists(path):
+        return FileResponse(path, media_type="application/json")
+    return _json({})
+
+
 # ---------- API ----------
 @router.get("/api/products")
 def api_products():

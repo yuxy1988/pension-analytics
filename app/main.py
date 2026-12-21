@@ -31,9 +31,21 @@ async def lifespan(app: FastAPI):
         replace_existing=True,
         max_instances=1,
     )
+    # 每周六凌晨增量更新全市场基金排名（首次全量约 105 分钟）
+    sched.add_job(
+        _run_fund_rank,
+        "cron",
+        day_of_week="sat",
+        hour=config.FUND_RANK_CRON_HOUR,
+        minute=config.FUND_RANK_CRON_MINUTE,
+        id="fund_rank_weekly",
+        replace_existing=True,
+        max_instances=1,
+    )
     sched.start()
-    log.info("scheduler started: nav_sync_daily @ %02d:%02d %s",
-             config.NAV_SYNC_CRON_HOUR, config.NAV_SYNC_CRON_MINUTE, config.TZ)
+    log.info("scheduler started: nav_sync_daily @ %02d:%02d, fund_rank_weekly @ sat %02d:%02d %s",
+             config.NAV_SYNC_CRON_HOUR, config.NAV_SYNC_CRON_MINUTE,
+             config.FUND_RANK_CRON_HOUR, config.FUND_RANK_CRON_MINUTE, config.TZ)
     yield
     sched.shutdown(wait=False)
 
@@ -143,3 +155,12 @@ def trigger_nav_sync():
         fut = ex.submit(_run_nav_sync)
         fut.result(timeout=1800)
     return {"message": "nav_sync finished, see /api/v1/jobs/last"}
+
+
+@app.post("/api/v1/jobs/fund-rank/run")
+def trigger_fund_rank(full: bool = False):
+    """手动触发全市场基金排名（异步；首次全量约 105 分钟，进度见容器日志/job_log）"""
+    if _fund_rank_lock.locked():
+        return {"started": False, "message": "fund_rank already running"}
+    threading.Thread(target=_run_fund_rank, kwargs={"full": full}, daemon=True).start()
+    return {"started": True, "full": full, "message": "see /api/v1/jobs/last"}

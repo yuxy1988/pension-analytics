@@ -21,3 +21,10 @@ TZ = os.environ.get("APP_TZ", "Asia/Shanghai")
 
 # 拉取窗口（自然日，滚动）
 NAV_LOOKBACK_DAYS = int(os.environ.get("NAV_LOOKBACK_DAYS", "370"))
+
+# tushare 凭证（全市场基金排名任务）
+TUSHARE_TOKEN = os.environ.get("TUSHARE_TOKEN", "")
+
+# 全市场基金排名：每周六 02:00 增量更新
+FUND_RANK_CRON_HOUR = int(os.environ.get("FUND_RANK_CRON_HOUR", "2"))
+FUND_RANK_CRON_MINUTE = int(os.environ.get("FUND_RANK_CRON_MINUTE", "0"))

@@ -10,6 +10,7 @@ services:
       - DB_PATH=/data/pension.db
     volumes:
       - app-data:/data
+      - ./data/web:/data/web
     expose:
       - "8000"
 
